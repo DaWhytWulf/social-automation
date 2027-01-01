@@ -1,0 +1,5 @@
+data/
+.pytest_data/
+__pycache__/
+*.pyc
+client_secret*.json

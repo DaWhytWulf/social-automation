@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Automation</title>
+<style>
+  :root {
+    --paper: #EEF1F4; --panel: #FFFFFF; --ink: #1B2330; --steel: #5B6878; --line: #D5DBE2;
+    --action: #2F5BD3;
+    --yt: #C4302B; --fb: #1F4FA8; --ig: #A0368F;
+    --queued: #9A6413; --scheduled: #1F7A6E; --published: #2E6B34; --failed: #B42318; --muted: #7A8593;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  h1, h2, h3 { font-family: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+               font-weight: 600; letter-spacing: .01em; margin: 0; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; } h3 { font-size: 15px; }
+  .wrap { display: grid; grid-template-columns: 340px 1fr; gap: 28px; max-width: 1240px;
+          margin: 0 auto; padding: 28px 24px 60px; }
+  header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 16px; }
+  #worker { font-size: 13px; color: var(--steel); }
+  #worker b { color: var(--published); } #worker.off b { color: var(--failed); }
+  aside { display: flex; flex-direction: column; gap: 16px; align-self: start; position: sticky; top: 20px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .box p { margin: 6px 0 10px; color: var(--steel); font-size: 13.5px; }
+  .acct { display: flex; justify-content: space-between; align-items: center; padding: 6px 0;
+          border-top: 1px solid var(--line); font-size: 14px; }
+  .acct:first-of-type { border-top: 0; }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: #fff; }
+  .youtube { background: var(--yt); } .facebook { background: var(--fb); } .instagram { background: var(--ig); }
+  .google_drive { background: var(--steel); }
+  button, .btn { font: inherit; font-size: 14px; border: 1px solid var(--action); background: var(--action);
+                 color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; text-decoration: none;
+                 display: inline-block; }
+  button.quiet { background: transparent; color: var(--action); }
+  button.danger { background: transparent; border-color: var(--failed); color: var(--failed); }
+  button:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+    outline: 3px solid #9DB5F2; outline-offset: 2px; }
+  textarea, input { width: 100%; font: 13px/1.4 Consolas, monospace; border: 1px solid var(--line);
+                    border-radius: 6px; padding: 8px; margin: 4px 0 8px; background: #FAFBFC; color: var(--ink); }
+  input { font-family: inherit; font-size: 14px; }
+  label { font-size: 13px; color: var(--steel); }
+  details summary { cursor: pointer; color: var(--action); font-size: 14px; margin-top: 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .copy { font: 12.5px Consolas, monospace; background: var(--paper); padding: 4px 6px; border-radius: 4px;
+          word-break: break-all; display: block; margin: 4px 0; }
+  main { min-width: 0; }
+  .filters { display: flex; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
+  .filters button { background: var(--panel); color: var(--ink); border-color: var(--line); padding: 4px 12px; }
+  .filters button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .day { margin-top: 22px; }
+  .day h3 { color: var(--steel); font-weight: 500; margin-bottom: 8px; }
+  .post { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: start;
+          background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--muted);
+          border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; }
+  .post.p-youtube { border-left-color: var(--yt); } .post.p-facebook { border-left-color: var(--fb); }
+  .post.p-instagram { border-left-color: var(--ig); }
+  .time { font-family: Bahnschrift, sans-serif; font-size: 18px; }
+  .what { min-width: 0; }
+  .what .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what .c { color: var(--steel); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what .err { color: var(--failed); font-size: 13px; margin-top: 4px; }
+  .what a { color: var(--action); font-size: 13px; }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .st { font-size: 12.5px; font-weight: 600; }
+  .st.queued, .st.processing { color: var(--queued); } .st.scheduled { color: var(--scheduled); }
+  .st.published { color: var(--published); } .st.failed { color: var(--failed); } .st.cancelled { color: var(--muted); }
+  .empty { background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 28px;
+           color: var(--steel); margin-top: 18px; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink);
+           color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; display: none; max-width: 90vw; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } aside { position: static; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Social Automation</h1><span id="worker">Checking worker…</span></header>
+
+  <aside>
+    <section class="box" id="accounts-box">
+      <h2>Connected accounts</h2>
+      <div id="accounts"></div>
+    </section>
+
+    <section class="box">
+      <h2>Google (YouTube and Drive)</h2>
+      <div id="google"></div>
+    </section>
+
+    <section class="box">
+      <h2>Meta (Facebook and Instagram)</h2>
+      <div id="meta"></div>
+    </section>
+
+    <section class="box">
+      <h2>Settings</h2>
+      <label for="tz">Time zone for times without an offset</label>
+      <input id="tz" placeholder="Asia/Kolkata">
+      <label for="pub">Public link for Instagram images (optional)</label>
+      <input id="pub" placeholder="https://…">
+      <label for="cf">cloudflared.exe path (optional, instead of a public link)</label>
+      <input id="cf" placeholder="D:\Claude\Claude Code Skills\tools\cloudflared\cloudflared.exe">
+      <button onclick="saveSettings()">Save settings</button>
+    </section>
+  </aside>
+
+  <main>
+    <h2>Queue</h2>
+    <div class="filters" role="group" aria-label="Filter posts">
+      <button data-f="" aria-pressed="true">All</button>
+      <button data-f="upcoming">Upcoming</button>
+      <button data-f="failed">Failed</button>
+      <button data-f="done">Done</button>
+    </div>
+    <div id="queue"></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+let S = null, filter = "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STATUS = {queued:"Waiting", processing:"Uploading", scheduled:"Scheduled on platform",
+                published:"Published", failed:"Failed", cancelled:"Cancelled"};
+const PNAME = {youtube:"YouTube", facebook:"Facebook", instagram:"Instagram", google_drive:"Drive"};
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
+    headers: {"x-token": TOKEN, "content-type": "application/json"},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 5000); }
+
+function renderAccounts() {
+  const a = S.accounts;
+  $("accounts").innerHTML = a.length ? a.map(x =>
+    `<div class="acct"><span>${esc(x.name)}</span><span class="tag ${x.platform}">${PNAME[x.platform]}</span></div>`).join("")
+    : `<p>Nothing connected yet. Start with Google or Meta below.</p>`;
+}
+
+function renderGoogle() {
+  const connected = S.accounts.some(x => x.platform === "youtube" || x.platform === "google_drive");
+  $("google").innerHTML = !S.google_client ? `
+      <p>Paste the OAuth client JSON from Google Cloud (Web application type). Add this redirect URI to that client:</p>
+      <code class="copy">${esc(S.redirects.google)}</code>
+      <textarea id="gjson" rows="4" placeholder='{"installed": {...}}'></textarea>
+      <button onclick="saveGoogle()">Save client</button>`
+    : connected ? `<p>Connected.</p><div class="row">
+        <button class="quiet" onclick="refresh('google')">Reload channels</button>
+        <button class="danger" onclick="disconnect('google')">Disconnect</button></div>`
+    : `<p>Client saved. Sign in with the Google account that owns your YouTube channel.</p>
+       <a class="btn" href="/connect/google">Connect Google</a>
+       <details><summary>Replace client JSON</summary><textarea id="gjson" rows="4"></textarea>
+       <button onclick="saveGoogle()">Save client</button></details>`;
+}
+
+function renderMeta() {
+  const connected = S.accounts.some(x => x.platform === "facebook");
+  const form = `
+      <label for="mid">App ID</label><input id="mid">
+      <label for="msec">App secret</label><input id="msec" type="password" autocomplete="off">
+      <label for="mcfg">Login for Business configuration ID (recommended)</label><input id="mcfg">
+      <button onclick="saveMeta()">Save app</button>`;
+  $("meta").innerHTML = !S.meta_app ? `
+      <p>Enter your Meta app details. Add this redirect URI in the app's login settings:</p>
+      <code class="copy">${esc(S.redirects.meta)}</code>${form}`
+    : connected ? `<p>Connected. Your Instagram account shows up if it is linked to one of the Pages.</p>
+        <div class="row"><button class="quiet" onclick="refresh('meta')">Reload Pages</button>
+        <button class="danger" onclick="disconnect('meta')">Disconnect</button></div>`
+    : `<p>App saved. Sign in with the Facebook account that manages your Page.</p>
+       <a class="btn" href="/connect/meta">Connect Meta</a>
+       <details><summary>Replace app details</summary>${form}</details>`;
+}
+
+function fmtDay(d) { return d.toLocaleDateString(undefined, {weekday:"long", day:"numeric", month:"long", year:"numeric"}); }
+function fmtTime(d) { return d.toLocaleTimeString(undefined, {hour:"2-digit", minute:"2-digit"}); }
+
+function renderQueue() {
+  let posts = S.posts.slice().sort((a, b) => a.publish_at.localeCompare(b.publish_at));
+  if (filter === "upcoming") posts = posts.filter(p => ["queued","processing","scheduled"].includes(p.status));
+  if (filter === "failed") posts = posts.filter(p => p.status === "failed");
+  if (filter === "done") posts = posts.filter(p => ["published","cancelled"].includes(p.status));
+  if (!posts.length) {
+    $("queue").innerHTML = `<div class="empty">${S.posts.length ? "No posts match this filter."
+      : "No posts yet. Ask Claude to schedule one, for example: “Schedule E:\\Videos\\clip.mp4 on YouTube and Instagram tomorrow at 7 pm.”"}</div>`;
+    return;
+  }
+  const days = {};
+  for (const p of posts) { const d = new Date(p.publish_at); (days[d.toDateString()] ||= {d, items: []}).items.push(p); }
+  $("queue").innerHTML = Object.values(days).map(({d, items}) => `
+    <section class="day"><h3>${fmtDay(d)}</h3>${items.map(p => {
+      const file = (p.media[0] || "").split(/[\\/]/).pop().replace(/^drive:/, "Drive file ");
+      const actions = ["queued","failed"].includes(p.status) || (p.status === "scheduled" && p.platform === "facebook")
+        ? `<button class="danger" onclick="act('${p.id}','cancel')">Cancel</button>` : "";
+      const retry = p.status === "failed" ? `<button class="quiet" onclick="act('${p.id}','retry')">Retry</button>` : "";
+      return `<article class="post p-${p.platform}">
+        <div class="time">${fmtTime(new Date(p.publish_at))}</div>
+        <div class="what">
+          <div class="t">${esc(p.title || file || "Text post")}</div>
+          <div class="c">${esc(PNAME[p.platform])} ${esc(p.kind)}${p.caption ? ": " + esc(p.caption) : ""}</div>
+          ${p.remote_url ? `<a href="${esc(p.remote_url)}" target="_blank" rel="noopener">Open on ${PNAME[p.platform]}</a>` : ""}
+          ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
+        </div>
+        <div class="side"><span class="st ${p.status}">${STATUS[p.status] || p.status}</span>
+          <div class="row">${retry}${actions}</div></div>
+      </article>`; }).join("")}</section>`).join("");
+}
+
+function render() {
+  const w = $("worker");
+  w.className = S.worker_running ? "" : "off";
+  w.innerHTML = S.worker_running ? "Worker <b>running</b>" : "Worker <b>not running</b>: posts will not be sent";
+  renderAccounts(); renderQueue();
+  // Only redraw the setup boxes when their state changes, so the 15 s refresh never wipes typed input.
+  const key = JSON.stringify([S.google_client, S.meta_app, S.accounts.map(a => a.platform)]);
+  if (key !== render.key) { render.key = key; renderGoogle(); renderMeta(); }
+  if (document.activeElement?.tagName !== "INPUT") {
+    $("tz").value = S.settings.timezone; $("pub").value = S.settings.public_base_url; $("cf").value = S.settings.cloudflared_path;
+  }
+}
+async function load() { try { S = await api("/api/state"); render(); } catch (e) { toast(e.message); } }
+
+async function saveGoogle() { try { await api("/api/google/client", {json: $("gjson").value}); toast("Google client saved"); load(); } catch (e) { toast(e.message); } }
+async function saveMeta() { try { await api("/api/meta/app", {app_id: $("mid").value, app_secret: $("msec").value, config_id: $("mcfg").value}); toast("Meta app saved"); load(); } catch (e) { toast(e.message); } }
+async function refresh(w) { try { const r = await api(`/api/refresh/${w}`, {}); toast("Found: " + r.accounts.join(", ")); load(); } catch (e) { toast(e.message); } }
+async function disconnect(w) { if (!confirm("Disconnect and remove the saved sign-in?")) return; await api(`/api/disconnect/${w}`, {}); toast("Disconnected"); load(); }
+async function act(id, a) { try { const r = await api(`/api/posts/${id}/${a}`, {}); toast(r.message); load(); } catch (e) { toast(e.message); } }
+async function saveSettings() { try { await api("/api/settings", {timezone: $("tz").value, public_base_url: $("pub").value, cloudflared_path: $("cf").value}); toast("Settings saved"); load(); } catch (e) { toast(e.message); } }
+
+document.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  filter = b.dataset.f; renderQueue();
+});
+const q = new URLSearchParams(location.search).get("connected");
+if (q) { toast("Connected: " + q); history.replaceState(null, "", "/"); }
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

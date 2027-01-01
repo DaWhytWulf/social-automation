@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+requests
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+keyring
+mcp>=2,<3
+pillow
+python-multipart
+tzdata
+pytest
+httpx
