@@ -243,3 +243,19 @@ def test_cloudflared_path_must_be_cloudflared():
     r = c.post("/api/settings", json={"cloudflared_path": "C:/Windows/System32/cmd.exe"},
                headers={"x-token": server.SESSION_TOKEN})
     assert r.status_code == 400
+
+
+def test_cloudflared_must_be_in_tools_dir(monkeypatch):
+    from socialauto import server
+    tools = config.DATA_DIR / "tools"
+    (tools / "cloudflared").mkdir(parents=True)
+    exe = tools / "cloudflared" / "cloudflared.exe"
+    exe.write_bytes(b"x")
+    monkeypatch.setattr(config, "TOOLS_DIR", tools)
+    c = TestClient(server.app, base_url="http://localhost:8765")
+    h = {"x-token": server.SESSION_TOKEN}
+    assert c.post("/api/settings", json={"cloudflared_path": str(exe)}, headers=h).status_code == 200
+    outside = config.DATA_DIR / "cloudflared.exe"
+    outside.write_bytes(b"x")
+    assert c.post("/api/settings", json={"cloudflared_path": str(outside)}, headers=h).status_code == 400
+    assert c.post("/api/settings", json={"cloudflared_path": str(tools / ".." / "cloudflared.exe")}, headers=h).status_code == 400

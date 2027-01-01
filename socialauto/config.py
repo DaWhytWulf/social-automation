@@ -12,6 +12,8 @@ CACHE_DIR = DATA_DIR / "cache"
 DB_PATH = DATA_DIR / "socialauto.db"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 LOG_PATH = DATA_DIR / "socialauto.log"
+# Helper binaries (cloudflared) must live here; matches the install rule for this PC.
+TOOLS_DIR = Path(os.environ.get("SOCIALAUTO_TOOLS", r"D:\Claude\Claude Code Skills\tools"))
 
 
 @dataclass

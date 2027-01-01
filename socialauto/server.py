@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import secrets as pysecrets
 import threading
 from contextlib import asynccontextmanager
@@ -99,7 +100,8 @@ def google_callback(request: Request, state: str = "", error: str = ""):
         names = google_auth.finish(state, str(request.url).replace("127.0.0.1", "localhost"))
     except Exception as e:  # noqa: BLE001
         log.exception("google connect failed")
-        return HTMLResponse(f"<p>Google connection failed: {html.escape(redact(str(e)))}</p><a href='/'>Back</a>", status_code=400)
+        return HTMLResponse("<p>Google connection failed. The reason is in data/socialauto.log.</p>"
+                            "<a href='/'>Back</a>", status_code=400)
     return RedirectResponse("/?connected=" + "; ".join(names))
 
 
@@ -126,7 +128,8 @@ def meta_callback(state: str = "", code: str = "", error_description: str = ""):
         names = meta.finish(state, code, f"{_base()}/auth/meta/callback")
     except Exception as e:  # noqa: BLE001
         log.exception("meta connect failed")
-        return HTMLResponse(f"<p>Meta connection failed: {html.escape(redact(str(e)))}</p><a href='/'>Back</a>", status_code=400)
+        return HTMLResponse("<p>Meta connection failed. The reason is in data/socialauto.log.</p>"
+                            "<a href='/'>Back</a>", status_code=400)
     return RedirectResponse("/?connected=" + "; ".join(names))
 
 
@@ -175,10 +178,15 @@ def update_settings(body: dict = Body(...)):
         s.public_base_url = url
     if "cloudflared_path" in body:
         p = body["cloudflared_path"].strip().strip('"')
-        if p and Path(p).name.lower() not in ("cloudflared.exe", "cloudflared"):
-            raise HTTPException(400, "The path must point to cloudflared.exe.")
-        if p and not Path(p).is_file():
-            raise HTTPException(400, f"cloudflared not found at {p}")
+        if p:
+            # Only a cloudflared binary inside the tools folder may be run.
+            root = os.path.realpath(config.TOOLS_DIR)
+            full = os.path.realpath(p)
+            if not full.startswith(root + os.sep) or os.path.basename(full).lower() not in ("cloudflared.exe", "cloudflared"):
+                raise HTTPException(400, f"cloudflared.exe must be inside {config.TOOLS_DIR}.")
+            if not os.path.isfile(full):
+                raise HTTPException(400, "cloudflared.exe was not found there.")
+            p = full
         s.cloudflared_path = p
     config.save_settings(s)
     return {"ok": True}
