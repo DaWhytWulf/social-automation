@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import webbrowser
 
 from . import config
@@ -21,13 +22,24 @@ def main() -> None:
 
     if args.cmd == "serve":
         import uvicorn
+        if sys.stderr is None or sys.stdout is None:
+            # pythonw.exe (no console): send any stray output to the log instead of crashing.
+            log_file = open(config.LOG_PATH, "a", encoding="utf-8", buffering=1)
+            sys.stdout = sys.stdout or log_file
+            sys.stderr = sys.stderr or log_file
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                             handlers=[logging.FileHandler(config.LOG_PATH, encoding="utf-8"),
                                       logging.StreamHandler()])
         port = config.load_settings().dashboard_port
         if not args.no_browser:
             webbrowser.open(f"http://localhost:{port}")
-        uvicorn.run("socialauto.server:app", host="127.0.0.1", port=port, log_level="warning")
+        try:
+            # log_config=None: uvicorn uses the logging set up above (its default needs a console).
+            uvicorn.run("socialauto.server:app", host="127.0.0.1", port=port, log_level="warning",
+                        log_config=None)
+        except BaseException:
+            logging.exception("dashboard stopped with an error")
+            raise
     elif args.cmd == "mcp":
         from .mcp_server import main as run
         run()
