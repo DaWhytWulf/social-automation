@@ -14,7 +14,7 @@ from pathlib import Path
 from . import config
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
-IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp", ".gif"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
 
 _DRIVE_PATTERNS = [
     re.compile(r"drive\.google\.com/file/d/([A-Za-z0-9_-]{10,})"),
@@ -106,7 +106,8 @@ def to_jpeg(path: Path) -> Path:
         return path
     config.ensure_dirs()
     out = config.CACHE_DIR / f"ig_{pysecrets.token_hex(6)}.jpg"
-    with Image.open(path) as im:
+    # Only common photo formats: keeps rarely used decoders (TIFF etc.) out of reach.
+    with Image.open(path, formats=["JPEG", "PNG", "WEBP", "BMP", "GIF"]) as im:
         im = im.convert("RGB")
         quality = 92
         while True:
