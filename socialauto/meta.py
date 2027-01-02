@@ -15,7 +15,7 @@ SCOPES = [
     "instagram_basic", "instagram_content_publish", "business_management",
 ]
 
-_pending_states: dict[str, float] = {}
+_pending_states: dict[str, tuple[float, int]] = {}   # state -> (started, app user id)
 
 
 class GraphError(RuntimeError):
@@ -80,12 +80,37 @@ def has_app() -> bool:
     return vault.get_secret("meta_app") is not None
 
 
-def start(redirect_uri: str) -> str:
+def _user_key(login_id: str) -> str:
+    return f"meta_user_token:{login_id}"
+
+
+def _pages_key(login_id: str) -> str:
+    return f"meta_pages:{login_id}"     # {page id: page token} for every Page of this sign-in
+
+
+def migrate_secrets() -> None:
+    """Move the tokens of older versions (one Meta sign-in) to the admin's migrated sign-in."""
+    old = vault.get_secret("meta_user_token")
+    if old is None or not db.get_login(db.LEGACY_META):
+        return
+    vault.set_secret(_user_key(db.LEGACY_META), old)
+    pages = {}
+    for acc in db.list_accounts(db.ADMIN_ID, "facebook"):
+        tok = vault.get_secret(f"fb_page_token:{acc['account_id']}")
+        if tok is not None:
+            pages[acc["account_id"]] = tok
+    vault.set_secret(_pages_key(db.LEGACY_META), pages)
+    for page_id in pages:                      # delete the old copies only once the new ones are saved
+        vault.delete_secret(f"fb_page_token:{page_id}")
+    vault.delete_secret("meta_user_token")
+
+
+def start(redirect_uri: str, user_id: int) -> str:
     app = vault.get_secret("meta_app")
     if not app:
         raise RuntimeError("Add the Meta app ID and secret first.")
     state = pysecrets.token_urlsafe(24)
-    _pending_states[state] = time.time()
+    _pending_states[state] = (time.time(), user_id)
     params = {"client_id": app["app_id"], "redirect_uri": redirect_uri, "state": state, "response_type": "code"}
     if app.get("config_id"):           # Facebook Login for Business configuration
         params["config_id"] = app["config_id"]
@@ -95,9 +120,9 @@ def start(redirect_uri: str) -> str:
     return req.url
 
 
-def finish(state: str, code: str, redirect_uri: str) -> list[str]:
-    started = _pending_states.pop(state, None)
-    if started is None or time.time() - started > 900:
+def finish(state: str, code: str, redirect_uri: str, user_id: int) -> list[str]:
+    started, owner = _pending_states.pop(state, (0.0, None))
+    if owner != user_id or time.time() - started > 900:
         raise RuntimeError("Sign-in session expired or invalid. Start the Meta connection again.")
     app = vault.get_secret("meta_app")
     short = check(requests.get(graph_url("oauth/access_token"), params={
@@ -106,47 +131,46 @@ def finish(state: str, code: str, redirect_uri: str) -> list[str]:
     long = check(requests.get(graph_url("oauth/access_token"), params={
         "grant_type": "fb_exchange_token", "client_id": app["app_id"],
         "client_secret": app["app_secret"], "fb_exchange_token": short}, timeout=60))["access_token"]
-    vault.set_secret("meta_user_token", long)
-    return refresh_accounts()
+    me = get("me", long, fields="id,name")
+    # The same Facebook person signed in again: refresh that sign-in instead of adding a second one.
+    login_id = next((l["id"] for l in db.list_logins(user_id, "meta") if l["ext_id"] == me["id"]), None)
+    if login_id:
+        db.update_login(login_id, me.get("name", "Facebook"))
+    else:
+        login_id = db.add_login(user_id, "meta", me.get("name", "Facebook"), ext_id=me["id"])
+    vault.set_secret(_user_key(login_id), long)
+    return refresh_login(login_id)
 
 
-def refresh_accounts() -> list[str]:
-    user_token = vault.get_secret("meta_user_token")
-    if not user_token:
-        raise RuntimeError("Meta is not connected.")
+def refresh_login(login_id: str) -> list[str]:
+    login = db.get_login(login_id)
+    user_token = vault.get_secret(_user_key(login_id))
+    if not login or not user_token:
+        raise RuntimeError("This Meta sign-in is gone. Add the account again in the dashboard.")
     data = get("me/accounts", user_token,
                fields="id,name,access_token,instagram_business_account{id,username}", limit=100)
-    db.remove_accounts("facebook")
-    db.remove_accounts("instagram")
+    db.remove_login_accounts(login_id)
     names = []
+    vault.set_secret(_pages_key(login_id), {pg["id"]: pg["access_token"] for pg in data.get("data", [])})
     for page in data.get("data", []):
-        vault.set_secret(f"fb_page_token:{page['id']}", page["access_token"])
-        db.upsert_account("facebook", page["id"], page["name"])
+        db.upsert_account(login["user_id"], login_id, "facebook", page["id"], page["name"])
         names.append(f"Facebook Page: {page['name']}")
         ig = page.get("instagram_business_account")
         if ig:
-            db.upsert_account("instagram", ig["id"], ig.get("username", ig["id"]), {"page_id": page["id"]})
+            db.upsert_account(login["user_id"], login_id, "instagram", ig["id"], ig.get("username", ig["id"]),
+                              {"page_id": page["id"]})
             names.append(f"Instagram: @{ig.get('username', ig['id'])}")
     return names
 
 
-def page_token(page_id: str) -> str:
-    tok = vault.get_secret(f"fb_page_token:{page_id}")
+def page_token(login_id: str, page_id: str) -> str:
+    tok = (vault.get_secret(_pages_key(login_id)) or {}).get(page_id)
     if not tok:
-        raise RuntimeError(f"No token for Facebook Page {page_id}. Reconnect Meta in the dashboard.")
+        raise RuntimeError(f"No token for Facebook Page {page_id}. Add the account again in the dashboard.")
     return tok
 
 
-def ig_token(ig_id: str) -> str:
-    for acc in db.list_accounts("instagram"):
-        if acc["account_id"] == ig_id:
-            return page_token(acc["meta"]["page_id"])
-    raise RuntimeError(f"Instagram account {ig_id} is not connected.")
-
-
-def disconnect() -> None:
-    for acc in db.list_accounts("facebook"):
-        vault.delete_secret(f"fb_page_token:{acc['account_id']}")
-    vault.delete_secret("meta_user_token")
-    db.remove_accounts("facebook")
-    db.remove_accounts("instagram")
+def remove_login(login_id: str) -> None:
+    vault.delete_secret(_pages_key(login_id))
+    vault.delete_secret(_user_key(login_id))
+    db.delete_login(login_id)

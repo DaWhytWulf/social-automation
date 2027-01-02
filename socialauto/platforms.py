@@ -19,6 +19,19 @@ MIN_NATIVE = timedelta(minutes=11)   # Facebook needs at least 10 minutes ahead 
 MAX_NATIVE = timedelta(days=29)      # Facebook posts 30 days, Reels 29 days
 
 
+def _account(post: dict) -> dict:
+    """The connected account a post goes to, with the sign-in (login_id) whose token it uses."""
+    acc = db.get_account(post.get("user_id", db.ADMIN_ID), post["platform"], post["account_id"])
+    if not acc:
+        raise RuntimeError(f"The {post['platform']} account {post['account_id']} was disconnected. "
+                           "Add it again in the dashboard, then retry the post.")
+    return acc
+
+
+def _page_token(post: dict, page_id: str) -> str:
+    return meta.page_token(_account(post)["login_id"], page_id)
+
+
 def _due(post: dict, now: datetime) -> bool:
     return db.parse_iso(post["publish_at"]) <= now
 
@@ -58,7 +71,7 @@ class YouTube:
             },
             "status": status,
         }
-        yt = google_auth.youtube()
+        yt = google_auth.youtube(_account(post)["login_id"])
         upload = MediaFileUpload(str(path), chunksize=8 * 1024 * 1024, resumable=True)
         req = yt.videos().insert(part="snippet,status", body=body, media_body=upload,
                                  notifySubscribers=bool(opts.get("notify_subscribers", True)))
@@ -101,7 +114,7 @@ class Facebook:
     @staticmethod
     def send(post: dict) -> dict:
         page = post["account_id"]
-        token = meta.page_token(page)
+        token = _page_token(post, page)
         publish_at = db.parse_iso(post["publish_at"])
         schedule = publish_at - db.now_utc() >= timedelta(minutes=10)
         ts = int(publish_at.timestamp())
@@ -152,7 +165,7 @@ class Facebook:
 
     @staticmethod
     def cancel_remote(post: dict) -> str:
-        meta.delete(post["remote_id"], meta.page_token(post["account_id"]))
+        meta.delete(post["remote_id"], _page_token(post, post["account_id"]))
         return "Deleted the scheduled post from Facebook."
 
 
@@ -196,7 +209,8 @@ class Instagram:
     @classmethod
     def send(cls, post: dict) -> dict:
         ig = post["account_id"]
-        token = meta.ig_token(ig)
+        acc = _account(post)
+        token = meta.page_token(acc["login_id"], acc["meta"]["page_id"])
         kind, caption, opts, srcs = post["kind"], post["caption"], post["options"], post["media"]
         try:
             if kind == "image":

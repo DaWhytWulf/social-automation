@@ -58,6 +58,9 @@ def files():
 @pytest.fixture
 def accounts():
     from socialauto import db
-    db.upsert_account("youtube", "UC1", "My Channel")
-    db.upsert_account("facebook", "P1", "My Page")
-    db.upsert_account("instagram", "IG1", "myhandle", {"page_id": "P1"})
+    g = db.add_login(db.ADMIN_ID, "google", "My Channel")
+    m = db.add_login(db.ADMIN_ID, "meta", "Me", ext_id="fb1")
+    db.upsert_account(db.ADMIN_ID, g, "youtube", "UC1", "My Channel")
+    db.upsert_account(db.ADMIN_ID, m, "facebook", "P1", "My Page")
+    db.upsert_account(db.ADMIN_ID, m, "instagram", "IG1", "myhandle", {"page_id": "P1"})
+    return {"google": g, "meta": m}

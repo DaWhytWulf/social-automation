@@ -70,30 +70,176 @@
            color: var(--steel); margin-top: 18px; }
   #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink);
            color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; display: none; max-width: 90vw; }
-  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } aside { position: static; } }
+
+  /* ---------- views ---------- */
+  .views { display: flex; gap: 4px; margin-left: auto; }
+  .views button { background: transparent; color: var(--ink); border-color: transparent; white-space: nowrap; }
+  .views button[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  [hidden] { display: none !important; }
+  .wrap.editing { grid-template-columns: 1fr; max-width: 1480px; }
+  .wrap.editing aside { display: none; }
+  .pick button { white-space: nowrap; }
+  .net input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .net:focus-within { outline: 3px solid #9DB5F2; outline-offset: 2px; }
+  .net .dot { width: 12px; height: 12px; }
+
+  /* ---------- post editor ---------- */
+  .ed-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+  .ed-top .box h3, .col h3 { margin-bottom: 6px; }
+  .pick { display: flex; gap: 8px; }
+  .pick input { margin: 0; }
+  .files { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .file { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center;
+          border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #FAFBFC; }
+  .file .thumb { width: 56px; height: 56px; border-radius: 5px; background: var(--paper); object-fit: cover; }
+  .file .nm { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .facts { font-size: 12.5px; color: var(--steel); }
+  .file .bad { font-size: 12.5px; color: var(--failed); }
+  .file .order { display: flex; gap: 2px; }
+  .file .order button { padding: 2px 7px; font-size: 13px; }
+  .nets { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
+  .net { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px;
+         padding: 4px 12px 4px 8px; font-size: 14px; cursor: pointer; background: var(--panel); user-select: none; }
+  .net .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .net.on.youtube, .net.on.facebook, .net.on.instagram { color: #fff; border-color: transparent; }
+  .net.on.youtube { background: var(--yt); } .net.on.facebook { background: var(--fb); }
+  .net.on.instagram { background: var(--ig); }
+  .net.on .dot { background: #fff !important; }
+  textarea.cap { font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; resize: vertical; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-top: 16px;
+          align-items: start; }
+  .col { background: var(--panel); border: 1px solid var(--line); border-top: 8px solid var(--muted);
+         border-radius: 10px; padding: 14px 16px 16px; min-width: 0; }
+  .col.youtube { border-top-color: var(--yt); } .col.facebook { border-top-color: var(--fb); }
+  .col.instagram { border-top-color: var(--ig); }
+  .col .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .col .acct-name { font-size: 13px; color: var(--steel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col select, .ed select { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px;
+         padding: 5px 8px; background: #FAFBFC; color: var(--ink); margin: 4px 0 8px; max-width: 100%; }
+  .meter { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--steel);
+           margin-top: -4px; }
+  .meter .over { color: var(--failed); font-weight: 600; }
+  .linkish { background: none; border: 0; color: var(--action); padding: 0; font-size: 12.5px; }
+  .opts { display: flex; flex-direction: column; margin-top: 6px; }
+  .opts label { display: block; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink); margin: 4px 0 8px; }
+  .check input { width: auto; margin: 0; }
+  .issues { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+  .issue { font-size: 13px; border-radius: 6px; padding: 7px 9px; border-left: 4px solid; }
+  .issue.error { background: #FCEDEC; border-color: var(--failed); }
+  .issue.warning { background: #FBF3E4; border-color: var(--queued); }
+  .issue .fix { color: var(--steel); display: block; margin-top: 2px; word-break: break-word; }
+  .ok-line { font-size: 13px; color: var(--published); margin-top: 8px; }
+  .preview { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+  .preview .pv-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+  .preview .av { width: 26px; height: 26px; border-radius: 50%; flex: none; }
+  .preview .stage { background: #101418; display: flex; justify-content: center; }
+  .preview .frame { display: flex; align-items: center; justify-content: center; position: relative;
+                    overflow: hidden; max-width: 100%; }
+  .preview .frame video, .preview .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .preview .frame .none { color: #AEB6C0; font-size: 13px; padding: 20px; text-align: center; }
+  .preview .count { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff;
+                    font-size: 12px; padding: 1px 8px; border-radius: 99px; }
+  .preview .txt { padding: 8px 10px 10px; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .preview .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .preview .yt-title { font-weight: 600; font-size: 14.5px; padding: 8px 10px 0; }
+  .preview .sub { color: var(--steel); font-size: 12.5px; padding: 0 10px; }
+  .ed-foot { position: sticky; bottom: 0; margin-top: 18px; background: var(--panel); border: 1px solid var(--line);
+             border-radius: 10px; padding: 12px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+             box-shadow: 0 -6px 18px rgba(27,35,48,.07); }
+  .ed-foot .when { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ed-foot input[type="datetime-local"] { width: auto; margin: 0; }
+  .ed-foot .tz { font-size: 13px; color: var(--steel); }
+  .ed-foot .go { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  .ed-foot .why { font-size: 13px; color: var(--steel); max-width: 380px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { background: var(--panel); color: var(--ink); border: 0; border-radius: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  @media (max-width: 1100px) { .ed-top { grid-template-columns: 1fr; } }
+  .me { margin-left: 18px; padding-left: 18px; border-left: 1px solid var(--line); display: flex; align-items: baseline; gap: 10px; font-size: 13.5px; color: var(--steel); }
+  .me b { color: var(--ink); font-weight: 600; }
+  .me button { padding: 3px 10px; font-size: 13px; }
+  .notice { grid-column: 1 / -1; background: #FFF6E5; border: 1px solid #E8C98A; border-radius: 10px;
+            padding: 12px 16px; font-size: 14px; }
+  .notice form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 8px; }
+  .notice label { display: flex; flex-direction: column; } .notice input { margin: 2px 0 0; width: 220px; }
+  .login { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+  .login:first-child { border-top: 0; padding-top: 2px; }
+  .login-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px;
+                color: var(--steel); }
+  .login-head b { color: var(--ink); font-weight: 600; }
+  .login .acct { border-top: 0; padding: 4px 0 4px 10px; border-left: 3px solid var(--line); margin: 4px 0; }
+  .acct .who { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .acct .who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linkish { background: none; border: 0; color: var(--action); padding: 0 2px; font-size: 13px; }
+  .linkish.danger { color: var(--failed); }
+  .adds { display: grid; gap: 8px; margin-top: 12px; }
+  .adds .btn, .adds button { text-align: center; }
+  .hint { font-size: 12.5px; color: var(--steel); margin: 2px 0 0; }
+  .user { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0;
+          border-top: 1px solid var(--line); font-size: 14px; }
+  .user:first-child { border-top: 0; }
+  .pill { font-size: 11.5px; border: 1px solid var(--line); border-radius: 99px; padding: 0 7px; color: var(--steel); }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } aside { position: static; }
+    header { flex-wrap: wrap; } .me { margin-left: 0; padding-left: 0; border-left: 0; width: 100%; }
+    .ed-foot { position: static; } .ed-foot .go { margin-left: 0; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1>Social Automation</h1><span id="worker">Checking worker…</span></header>
+  <header><h1>Social Automation</h1><span id="worker">Checking worker…</span>
+    <nav class="views" aria-label="Views">
+      <button data-view="queue" aria-current="page">Queue</button>
+      <button data-view="editor">New post</button>
+    </nav>
+    <div class="me"><span>Signed in as <b id="me-name"></b></span>
+      <button class="quiet" onclick="togglePw()">Change password</button>
+      <button class="quiet" onclick="signOut()">Sign out</button></div>
+  </header>
+
+  <div class="notice" id="pw-box" hidden>
+    <div id="pw-why"></div>
+    <form onsubmit="event.preventDefault(); changePw()">
+      <label>Current password<input id="pw-cur" type="password" autocomplete="current-password"></label>
+      <label>New password (8 or more characters)<input id="pw-new" type="password" autocomplete="new-password"></label>
+      <button type="submit">Change password</button>
+      <button type="button" class="quiet" id="pw-later" onclick="$('pw-box').hidden = true">Later</button>
+    </form>
+  </div>
 
   <aside>
     <section class="box" id="accounts-box">
-      <h2>Connected accounts</h2>
+      <h2>Your accounts</h2>
       <div id="accounts"></div>
+      <div class="adds" id="adds"></div>
     </section>
 
-    <section class="box">
-      <h2>Google (YouTube)</h2>
+    <section class="box admin-only">
+      <h2>Users</h2>
+      <div id="users"></div>
+      <details><summary>Add a user</summary>
+        <form onsubmit="event.preventDefault(); addUser()">
+          <label for="nu-name">User name</label><input id="nu-name" autocomplete="off">
+          <label for="nu-pw">Password (8 or more characters)</label><input id="nu-pw" type="password" autocomplete="new-password">
+          <label><input id="nu-admin" type="checkbox" style="width:auto;margin:0 6px 0 0">Can manage users and app setup</label>
+          <div class="row"><button type="submit">Add user</button></div>
+        </form>
+      </details>
+    </section>
+
+    <section class="box admin-only">
+      <h2>Google app (YouTube)</h2>
       <div id="google"></div>
     </section>
 
-    <section class="box">
-      <h2>Meta (Facebook and Instagram)</h2>
+    <section class="box admin-only">
+      <h2>Meta app (Facebook and Instagram)</h2>
       <div id="meta"></div>
     </section>
 
-    <section class="box">
+    <section class="box admin-only">
       <h2>Settings</h2>
       <label for="tz">Time zone for times without an offset</label>
       <input id="tz" placeholder="Asia/Kolkata">
@@ -106,6 +252,7 @@
   </aside>
 
   <main>
+   <section id="view-queue">
     <h2>Queue</h2>
     <div class="filters" role="group" aria-label="Filter posts">
       <button data-f="" aria-pressed="true">All</button>
@@ -114,6 +261,41 @@
       <button data-f="done">Done</button>
     </div>
     <div id="queue"></div>
+   </section>
+
+   <section id="view-editor" class="ed" hidden aria-labelledby="ed-title">
+    <h2 id="ed-title">New post</h2>
+    <div class="ed-top">
+      <section class="box">
+        <h3>Files</h3>
+        <div class="pick">
+          <button id="browse">Choose files</button>
+          <input id="path" placeholder="or paste a path, e.g. E:\Videos\clip.mp4" aria-label="File path">
+          <button class="quiet" id="addpath">Add</button>
+        </div>
+        <ul class="files" id="files"></ul>
+        <p id="files-empty">Videos and images on this PC. Several images or videos make an Instagram carousel.</p>
+      </section>
+      <section class="box">
+        <h3>Post to</h3>
+        <div class="nets" id="nets"></div>
+        <label for="base">Main caption (each network starts with this)</label>
+        <textarea id="base" class="cap" rows="5" placeholder="Write once here, then adjust each network below."></textarea>
+      </section>
+    </div>
+    <div class="cols" id="cols"></div>
+    <div class="ed-foot">
+      <div class="when">
+        <div class="seg" role="group" aria-label="When to post">
+          <button data-when="now" aria-pressed="false">Now</button>
+          <button data-when="later" aria-pressed="true">Schedule</button>
+        </div>
+        <input type="datetime-local" id="at" aria-label="Date and time">
+        <span class="tz" id="tzlabel"></span>
+      </div>
+      <div class="go"><span class="why" id="why"></span><button id="submit" disabled>Schedule</button></div>
+    </div>
+   </section>
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -132,37 +314,65 @@ async function api(path, body) {
     headers: {"x-token": TOKEN, "content-type": "application/json"},
     body: body === undefined ? undefined : JSON.stringify(body)});
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401 || (r.status === 403 && data.detail === "bad token")) { location.replace("/"); throw new Error("Sign in again."); }
+  if (r.status >= 500) throw new Error("Something went wrong in the app. The details are in data/socialauto.log.");
   if (!r.ok) throw new Error(data.detail || r.statusText);
   return data;
 }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 5000); }
 
+const PROVIDER = {google: "Google", meta: "Facebook"};
+
 function renderAccounts() {
-  const a = S.accounts;
-  $("accounts").innerHTML = a.length ? a.map(x =>
-    `<div class="acct"><span>${esc(x.name)}</span><span class="tag ${x.platform}">${PNAME[x.platform]}</span></div>`).join("")
-    : `<p>Nothing connected yet. Start with Google or Meta below.</p>`;
+  const L = S.logins;
+  const flat = [];   // buttons refer to accounts by position, so no name ever lands inside an onclick
+  $("accounts").innerHTML = L.length ? L.map(l => `
+    <div class="login">
+      <div class="login-head"><span>${PROVIDER[l.provider]} sign-in: <b>${esc(l.label)}</b></span>
+        <span><button class="linkish" onclick="reloadLogin('${l.id}')">Reload</button>
+        <button class="linkish danger" onclick="removeLogin('${l.id}', ${l.accounts.length})">Remove</button></span></div>
+      ${l.accounts.length ? l.accounts.map(x => (flat.push(x), `
+        <div class="acct"><span class="who"><span class="tag ${x.platform}">${PNAME[x.platform]}</span>
+          <span title="${esc(x.name)}">${x.platform === "instagram" ? "@" : ""}${esc(x.name)}</span></span>
+          <button class="linkish danger" aria-label="Disconnect ${esc(x.name)}"
+            onclick="removeAccount(${flat.length - 1})">Disconnect</button></div>`)).join("")
+        : `<p class="hint">No channels or Pages found on this sign-in. Reload after you create one.</p>`}
+    </div>`).join("")
+    : `<p>No accounts yet. Add a YouTube channel or a Facebook Page below. You can add as many as you manage.</p>`;
+  renderAccounts.flat = flat;
+  const who = S.me.is_admin ? "Set it up in the box below first." : "Ask an admin to set it up first.";
+  $("adds").innerHTML = `
+    ${S.google_client ? `<a class="btn" href="/connect/google">Add a YouTube channel</a>
+      <p class="hint">Google asks which account to use, so you can add channels from several Google accounts.</p>`
+      : `<button disabled>Add a YouTube channel</button><p class="hint">The Google app is not set up. ${who}</p>`}
+    ${S.meta_app ? `<a class="btn" href="/connect/meta">Add Facebook Pages and Instagram</a>
+      <p class="hint">One Facebook sign-in brings every Page you manage and the Instagram accounts linked to them.
+      To add a different Facebook person, sign out of Facebook in this browser first.</p>`
+      : `<button disabled>Add Facebook Pages and Instagram</button><p class="hint">The Meta app is not set up. ${who}</p>`}`;
+}
+
+function renderUsers() {
+  $("users").innerHTML = S.users.map(u => `
+    <div class="user"><span>${esc(u.username)} ${u.is_admin ? `<span class="pill">admin</span>` : ""}
+      ${u.id === S.me.id ? `<span class="pill">you</span>` : ""}</span>
+      <span><button class="linkish" onclick="resetPw(${u.id})">Reset password</button>
+      ${u.id !== S.me.id && u.id !== 1 ? `<button class="linkish danger" onclick="removeUser(${u.id})">Remove</button>` : ""}</span>
+    </div>`).join("");
 }
 
 function renderGoogle() {
-  const connected = S.accounts.some(x => x.platform === "youtube");
   $("google").innerHTML = !S.google_client ? `
       <p>Paste the OAuth client JSON from Google Cloud (Web application type). Add this redirect URI to that client:</p>
       <code class="copy">${esc(S.redirects.google)}</code>
-      <textarea id="gjson" rows="4" placeholder='{"installed": {...}}'></textarea>
+      <textarea id="gjson" rows="4" placeholder='{"web": {...}}'></textarea>
       <button onclick="saveGoogle()">Save client</button>`
-    : connected ? `<p>Connected.</p><div class="row">
-        <button class="quiet" onclick="refresh('google')">Reload channels</button>
-        <button class="danger" onclick="disconnect('google')">Disconnect</button></div>`
-    : `<p>Client saved. Sign in with the Google account that owns your YouTube channel.</p>
-       <a class="btn" href="/connect/google">Connect Google</a>
+    : `<p>Set up. Every user can now add YouTube channels. Each Google account they use must be a test user of this Google app.</p>
        <details><summary>Replace client JSON</summary><textarea id="gjson" rows="4"></textarea>
        <button onclick="saveGoogle()">Save client</button></details>`;
 }
 
 function renderMeta() {
-  const connected = S.accounts.some(x => x.platform === "facebook");
   const form = `
       <label for="mid">App ID</label><input id="mid">
       <label for="msec">App secret</label><input id="msec" type="password" autocomplete="off">
@@ -171,11 +381,7 @@ function renderMeta() {
   $("meta").innerHTML = !S.meta_app ? `
       <p>Enter your Meta app details. Add this redirect URI in the app's login settings:</p>
       <code class="copy">${esc(S.redirects.meta)}</code>${form}`
-    : connected ? `<p>Connected. Your Instagram account shows up if it is linked to one of the Pages.</p>
-        <div class="row"><button class="quiet" onclick="refresh('meta')">Reload Pages</button>
-        <button class="danger" onclick="disconnect('meta')">Disconnect</button></div>`
-    : `<p>App saved. Sign in with the Facebook account that manages your Page.</p>
-       <a class="btn" href="/connect/meta">Connect Meta</a>
+    : `<p>Set up. Every user can now add Facebook Pages and Instagram. Each Facebook person must be a tester of this Meta app.</p>
        <details><summary>Replace app details</summary>${form}</details>`;
 }
 
@@ -217,11 +423,18 @@ function render() {
   const w = $("worker");
   w.className = S.worker_running ? "" : "off";
   w.innerHTML = S.worker_running ? "Worker <b>running</b>" : "Worker <b>not running</b>: posts will not be sent";
-  renderAccounts(); renderQueue();
-  // Only redraw the setup boxes when their state changes, so the 15 s refresh never wipes typed input.
-  const key = JSON.stringify([S.google_client, S.meta_app, S.accounts.map(a => a.platform)]);
-  if (key !== render.key) { render.key = key; renderGoogle(); renderMeta(); }
-  if (document.activeElement?.tagName !== "INPUT") {
+  $("me-name").textContent = S.me.username;
+  document.querySelectorAll(".admin-only").forEach(el => el.hidden = !S.me.is_admin);
+  if (S.me.default_password && !render.warned) {
+    render.warned = true;
+    $("pw-why").innerHTML = "<b>You are using the starter password.</b> Anyone at this PC can guess it. Choose your own.";
+    $("pw-box").hidden = false;
+  }
+  renderQueue();
+  // Only redraw the boxes when their content changes, so the 15 s refresh never wipes typed input.
+  const key = JSON.stringify([S.google_client, S.meta_app, S.logins, S.users]);
+  if (key !== render.key) { render.key = key; renderAccounts(); renderGoogle(); renderMeta(); if (S.me.is_admin) renderUsers(); }
+  if (S.me.is_admin && document.activeElement?.tagName !== "INPUT") {
     $("tz").value = S.settings.timezone; $("pub").value = S.settings.public_base_url; $("cf").value = S.settings.cloudflared_path;
   }
 }
@@ -229,8 +442,36 @@ async function load() { try { S = await api("/api/state"); render(); } catch (e)
 
 async function saveGoogle() { try { await api("/api/google/client", {json: $("gjson").value}); toast("Google client saved"); load(); } catch (e) { toast(e.message); } }
 async function saveMeta() { try { await api("/api/meta/app", {app_id: $("mid").value, app_secret: $("msec").value, config_id: $("mcfg").value}); toast("Meta app saved"); load(); } catch (e) { toast(e.message); } }
-async function refresh(w) { try { const r = await api(`/api/refresh/${w}`, {}); toast("Found: " + r.accounts.join(", ")); load(); } catch (e) { toast(e.message); } }
-async function disconnect(w) { if (!confirm("Disconnect and remove the saved sign-in?")) return; await api(`/api/disconnect/${w}`, {}); toast("Disconnected"); load(); }
+async function reloadLogin(id) { try { const r = await api(`/api/logins/${id}/refresh`, {});
+  toast(r.accounts.length ? "Found: " + r.accounts.join(", ") : "Nothing found on this sign-in."); load(); } catch (e) { toast(e.message); } }
+async function removeLogin(id, n) {
+  if (!confirm(`Remove this sign-in${n ? ` and its ${n} account${n > 1 ? "s" : ""}` : ""}? Posts already on YouTube or Facebook stay there; waiting posts to these accounts will fail.`)) return;
+  try { await api(`/api/logins/${id}/remove`, {}); toast("Sign-in removed"); load(); } catch (e) { toast(e.message); } }
+async function removeAccount(i) {
+  const {platform, account_id, name} = renderAccounts.flat[i];
+  if (!confirm(`Disconnect ${name}? Waiting posts to it will fail. You can add it again later.`)) return;
+  try { await api("/api/accounts/remove", {platform, account_id}); toast(`${name} disconnected`); load(); } catch (e) { toast(e.message); } }
+async function signOut() { try { await api("/api/logout", {}); } catch {} location.replace("/"); }
+function togglePw() { $("pw-why").textContent = "Change your password. You will sign in again afterwards.";
+  $("pw-box").hidden = !$("pw-box").hidden; if (!$("pw-box").hidden) $("pw-cur").focus(); }
+async function changePw() {
+  try { await api("/api/me/password", {current: $("pw-cur").value, new: $("pw-new").value});
+        alert("Password changed. Sign in with the new password."); location.replace("/"); } catch (e) { toast(e.message); } }
+async function addUser() {
+  try { const u = await api("/api/users", {username: $("nu-name").value.trim(), password: $("nu-pw").value, is_admin: $("nu-admin").checked});
+        $("nu-name").value = $("nu-pw").value = ""; $("nu-admin").checked = false; toast(`${u.username} added. Give them their password.`); load(); }
+  catch (e) { toast(e.message); } }
+const userName = id => (S.users.find(u => u.id === id) || {}).username;
+async function resetPw(id) {
+  const name = userName(id);
+  const pw = prompt(`New password for ${name} (8 or more characters). They will be signed out.`);
+  if (!pw) return;
+  try { await api(`/api/users/${id}/password`, {password: pw}); toast(`Password for ${name} changed`);
+        if (id === S.me.id) location.replace("/"); } catch (e) { toast(e.message); } }
+async function removeUser(id) {
+  const name = userName(id);
+  if (!confirm(`Remove ${name}? Their accounts and sign-ins are removed and their waiting posts cancelled.`)) return;
+  try { await api(`/api/users/${id}/delete`, {}); toast(`${name} removed`); load(); } catch (e) { toast(e.message); } }
 async function act(id, a) { try { const r = await api(`/api/posts/${id}/${a}`, {}); toast(r.message); load(); } catch (e) { toast(e.message); } }
 async function saveSettings() { try { await api("/api/settings", {timezone: $("tz").value, public_base_url: $("pub").value, cloudflared_path: $("cf").value}); toast("Settings saved"); load(); } catch (e) { toast(e.message); } }
 
@@ -238,6 +479,281 @@ document.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
   filter = b.dataset.f; renderQueue();
 });
+
+// ================= post editor =================
+const NETS = ["youtube", "facebook", "instagram"];
+const E = { files: [], on: new Set(), base: "", cap: {}, own: {}, title: "", tags: "", privacy: "public",
+            kids: false, synthetic: false, thumb: "", igfmt: "auto", feed: true, fbfmt: "auto", link: "",
+            acct: {}, when: "later", at: "", issues: [], checked: false, touched: false, busy: false };
+const LIMIT = { instagram: 2200, youtube: 5000 };
+
+function showView(v) {
+  document.querySelectorAll(".views button").forEach(b =>
+    b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $("view-queue").hidden = v !== "queue"; $("view-editor").hidden = v !== "editor";
+  document.querySelector(".wrap").classList.toggle("editing", v === "editor");
+  window.scrollTo(0, 0);
+  if (v === "editor") { if (!E.at) E.at = defaultTime(); renderEditor(); }
+}
+document.querySelectorAll(".views button").forEach(b => b.onclick = () => showView(b.dataset.view));
+
+function defaultTime() {
+  const d = new Date(Date.now() + 60 * 60 * 1000); d.setMinutes(0, 0, 0);
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function accountsFor(n) { return (S?.accounts || []).filter(a => a.platform === n); }
+function captionFor(n) { return E.own[n] ? E.cap[n] : E.base; }
+function fmtDur(s) { s = Math.round(s); return s >= 60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}` : `${s} s`; }
+function fmtSize(b) { return b >= 1048576 ? `${(b/1048576).toFixed(b >= 104857600 ? 0 : 1)} MB` : `${Math.max(1, Math.round(b/1024))} KB`; }
+function factLine(f) {
+  if (!f.facts) return f.kind === "video" ? "Video (not inspected)" : "";
+  const x = f.facts;
+  return x.kind === "video"
+    ? `${fmtDur(x.duration)}, ${x.width} x ${x.height}, ${x.fps} fps, ${fmtSize(x.size)}`
+    : `${x.width} x ${x.height}, ${fmtSize(x.size)}`;
+}
+
+async function addPaths(paths) {
+  paths = paths.map(p => p.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  if (!paths.length) return;
+  try {
+    const r = await api("/api/media/inspect", {paths});
+    for (const f of r.files) {
+      if (f.path && E.files.some(x => x.path === f.path)) continue;
+      E.files.push(f);
+    }
+    E.touched = true; renderEditor(); queueCheck();
+  } catch (e) { toast(e.message); }
+}
+$("browse").onclick = async () => {
+  $("browse").disabled = true;
+  try { const r = await api("/api/media/browse", {}); await addPaths(r.paths); }
+  catch (e) { toast(e.message); } finally { $("browse").disabled = false; }
+};
+$("addpath").onclick = () => { addPaths([$("path").value]); $("path").value = ""; };
+$("path").onkeydown = e => { if (e.key === "Enter") $("addpath").click(); };
+$("base").oninput = e => { E.base = e.target.value; E.touched = true; renderCols(); queueCheck(); };
+
+function moveFile(i, d) { const j = i + d; if (j < 0 || j >= E.files.length) return;
+  [E.files[i], E.files[j]] = [E.files[j], E.files[i]]; renderEditor(); queueCheck(); }
+function removeFile(i) { E.files.splice(i, 1); renderEditor(); queueCheck(); }
+
+function renderFiles() {
+  $("files-empty").hidden = E.files.length > 0;
+  $("files").innerHTML = E.files.map((f, i) => `
+    <li class="file">
+      ${f.preview ? (f.kind === "video" ? `<video class="thumb" src="${esc(f.preview)}#t=0.5" muted preload="metadata"></video>`
+                                         : `<img class="thumb" src="${esc(f.preview)}" alt="">`) : `<span class="thumb"></span>`}
+      <div style="min-width:0"><div class="nm" title="${esc(f.path || f.input)}">${esc(f.name || f.input)}</div>
+        ${f.error ? `<div class="bad">${esc(f.error)}</div>` : `<div class="facts">${esc(factLine(f))}</div>`}</div>
+      <div class="order">
+        ${E.files.length > 1 ? `<button class="quiet" aria-label="Move up" onclick="moveFile(${i},-1)">&uarr;</button>
+        <button class="quiet" aria-label="Move down" onclick="moveFile(${i},1)">&darr;</button>` : ""}
+        <button class="danger" aria-label="Remove ${esc(f.name || "file")}" onclick="removeFile(${i})">&times;</button>
+      </div>
+    </li>`).join("");
+}
+
+function renderNets() {
+  $("nets").innerHTML = NETS.map(n => `
+    <label class="net ${n} ${E.on.has(n) ? "on" : ""}">
+      <input type="checkbox" ${E.on.has(n) ? "checked" : ""} onchange="toggleNet('${n}', this.checked)">
+      <span class="dot ${n}"></span>${PNAME[n]}</label>`).join("");
+}
+function toggleNet(n, on) { on ? E.on.add(n) : E.on.delete(n); E.touched = true; renderEditor(); queueCheck(); }
+
+const okFiles = () => E.files.filter(f => f.path && !f.error);
+
+function kindFor(n) {
+  const fs = okFiles(), k = fs.map(f => f.kind);
+  if (n === "youtube") return "video";
+  if (n === "facebook") return !k.length ? "text" : k[0] === "image" ? "image" : E.fbfmt === "video" ? "video" : "reel";
+  if (E.igfmt === "story") return "story";
+  return k.length > 1 ? "carousel" : k[0] === "image" ? "image" : "reel";
+}
+
+function meter(n) {
+  const t = captionFor(n), lim = LIMIT[n];
+  const tags = (t.match(/(^|[^\w&])#\w/g) || []).length, at = (t.match(/(^|[^\w@])@[\w.]/g) || []).length;
+  const left = lim ? `<span class="${t.length > lim ? "over" : ""}">${t.length} / ${lim}</span>` : `<span>${t.length} characters</span>`;
+  const extra = n === "instagram" ? `<span class="${tags > 30 ? "over" : ""}">${tags} / 30 hashtags</span>
+      <span class="${at > 20 ? "over" : ""}">${at} / 20 mentions</span>` : "";
+  return `<div class="meter">${left}${extra}</div>`;
+}
+
+function optionsFor(n) {
+  const accs = accountsFor(n);
+  const pickAcct = accs.length > 1 ? `<label class="wide">Account<br><select onchange="E.acct.${n}=this.value">
+      ${accs.map(a => `<option value="${esc(a.account_id)}" ${E.acct[n] === a.account_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+      </select></label>` : "";
+  if (n === "youtube") return `<div class="opts">${pickAcct}
+      <label class="wide" for="yt-title">Title</label>
+      <input class="wide" id="yt-title" value="${esc(E.title)}" maxlength="100" oninput="E.title=this.value;E.touched=true;renderPreview('youtube');updateFoot()">
+      <div class="meter wide"><span class="${E.title.length > 100 ? "over" : ""}">${E.title.length} / 100</span></div>
+      <label for="yt-priv">Visibility if posted now</label>
+      <select id="yt-priv" onchange="E.privacy=this.value">
+        ${[["public","Public"],["unlisted","Unlisted"],["private","Private"]].map(([v,t]) => `<option value="${v}" ${E.privacy===v?"selected":""}>${t}</option>`).join("")}</select>
+      <label for="yt-tags">Tags, comma separated</label>
+      <input class="wide" id="yt-tags" value="${esc(E.tags)}" oninput="E.tags=this.value">
+      <label class="check wide"><input type="checkbox" ${E.kids?"checked":""} onchange="E.kids=this.checked"> Made for kids</label>
+      <label class="check wide"><input type="checkbox" ${E.synthetic?"checked":""} onchange="E.synthetic=this.checked"> Contains realistic altered or AI-made content</label>
+      <label class="wide" for="yt-thumb">Thumbnail image path (optional)</label>
+      <input class="wide" id="yt-thumb" value="${esc(E.thumb)}" oninput="E.thumb=this.value"></div>`;
+  if (n === "facebook") {
+    const k = kindFor(n);
+    return `<div class="opts">${pickAcct}
+      ${okFiles().some(f => f.kind === "video") ? `<label class="wide">Video as<br><select onchange="E.fbfmt=this.value;renderCols();queueCheck()">
+        <option value="auto" ${E.fbfmt==="auto"?"selected":""}>Reel (vertical, up to 90 s)</option>
+        <option value="video" ${E.fbfmt==="video"?"selected":""}>Regular Page video</option></select></label>` : ""}
+      ${k === "text" ? `<label class="wide" for="fb-link">Link (optional)</label>
+        <input class="wide" id="fb-link" value="${esc(E.link)}" oninput="E.link=this.value">` : ""}</div>`;
+  }
+  return `<div class="opts">${pickAcct}
+      <label class="wide">Post as<br><select onchange="E.igfmt=this.value;renderCols();queueCheck()">
+        <option value="auto" ${E.igfmt==="auto"?"selected":""}>${okFiles().length > 1 ? "Carousel" : okFiles()[0]?.kind === "image" ? "Feed post" : "Reel"}</option>
+        <option value="story" ${E.igfmt==="story"?"selected":""}>Story</option></select></label>
+      ${kindFor(n) === "reel" ? `<label class="check wide"><input type="checkbox" ${E.feed?"checked":""} onchange="E.feed=this.checked"> Also show the Reel in the main feed</label>` : ""}</div>`;
+}
+
+function issuesFor(n) {
+  if (!E.checked) return "";
+  const list = E.issues.filter(i => i.platform === n);
+  if (!list.length) return E.files.length ? `<div class="ok-line">Files and caption fit ${PNAME[n]}'s limits.</div>` : "";
+  return `<ul class="issues">${list.map(i => `<li class="issue ${i.level}">
+      ${i.file ? `<b>${esc(i.file)}:</b> ` : ""}${esc(i.problem)}<span class="fix">${esc(i.fix)}</span></li>`).join("")}</ul>`;
+}
+
+function frameFor(n, ratio) {
+  const f = okFiles()[0];
+  const style = `aspect-ratio:${ratio};width:min(100%, ${Math.round(420 * ratio)}px)`;
+  if (!f) return n === "facebook" ? "" : `<div class="stage"><div class="frame" style="${style}"><div class="none">${n === "youtube" ? "YouTube needs one video" : "Instagram needs an image or a video"}</div></div></div>`;
+  const count = okFiles().length > 1 && n === "instagram" && kindFor(n) === "carousel" ? `<span class="count">1 / ${okFiles().length}</span>` : "";
+  const el = f.kind === "video" ? `<video src="${esc(f.preview)}" muted controls preload="metadata"></video>` : `<img src="${esc(f.preview)}" alt="">`;
+  return `<div class="stage"><div class="frame" style="${style}">${el}${count}</div></div>`;
+}
+
+function shapeOf(n) {
+  const x = okFiles()[0]?.facts, k = kindFor(n);
+  if (n === "instagram" && (k === "reel" || k === "story")) return 9 / 16;
+  if (n === "facebook" && k === "reel") return 9 / 16;
+  if (!x || !x.width) return n === "youtube" ? 16 / 9 : 4 / 5;
+  if (n === "instagram") return Math.min(1.91, Math.max(0.8, x.width / x.height));
+  return x.width / x.height;
+}
+
+function renderPreview(n) {
+  const el = document.getElementById(`pv-${n}`); if (!el) return;
+  const acc = accountsFor(n).find(a => a.account_id === E.acct[n]) || accountsFor(n)[0];
+  const who = esc(acc?.name || `Your ${PNAME[n]} account`), cap = esc(captionFor(n));
+  const av = `<span class="av ${n}"></span>`;
+  if (n === "youtube") el.innerHTML = `${frameFor(n, shapeOf(n))}
+      <div class="yt-title">${esc(E.title) || "<span style='color:var(--muted)'>Title</span>"}</div>
+      <div class="sub">${who}</div><div class="txt clamp">${cap}</div>`;
+  else if (n === "facebook") el.innerHTML = `<div class="pv-head">${av}${who}</div>
+      <div class="txt">${cap || "<span style='color:var(--muted)'>No text</span>"}</div>${frameFor(n, shapeOf(n))}`;
+  else el.innerHTML = `<div class="pv-head">${av}${who}</div>${frameFor(n, shapeOf(n))}
+      ${kindFor(n) === "story" ? "" : `<div class="txt clamp"><b>${who}</b> ${cap}</div>`}`;
+}
+
+function renderCols() {
+  const keep = document.activeElement?.id, pos = document.activeElement?.selectionStart;
+  const on = NETS.filter(n => E.on.has(n));
+  $("cols").innerHTML = on.length ? on.map(n => {
+    const accs = accountsFor(n);
+    return `<section class="col ${n}" aria-label="${PNAME[n]}">
+      <div class="head"><h3>${PNAME[n]}</h3><span class="acct-name">${accs.length ? esc(accs.find(a => a.account_id === E.acct[n])?.name || accs[0].name) : "Not connected"}</span></div>
+      ${accs.length ? "" : `<p class="issue error" style="margin:8px 0">Connect ${PNAME[n]} in the sidebar before scheduling.</p>`}
+      <label for="cap-${n}">${n === "youtube" ? "Description" : "Caption"}</label>
+      <textarea class="cap" id="cap-${n}" rows="6" oninput="E.cap.${n}=this.value;E.own.${n}=true;E.touched=true;onCap('${n}')">${esc(captionFor(n))}</textarea>
+      <div id="meter-${n}">${meter(n)}</div>
+      ${E.own[n] ? `<button class="linkish" onclick="E.own.${n}=false;renderCols();queueCheck()">Use the main caption again</button>` : ""}
+      ${optionsFor(n)}
+      <div id="iss-${n}">${issuesFor(n)}</div>
+      <div class="preview" id="pv-${n}" aria-label="${PNAME[n]} preview"></div>
+    </section>`; }).join("")
+    : `<div class="empty">Pick at least one network under “Post to”.</div>`;
+  on.forEach(renderPreview);
+  if (keep && document.getElementById(keep)) { const k = document.getElementById(keep); k.focus(); try { k.setSelectionRange(pos, pos); } catch {} }
+  updateFoot();
+}
+function onCap(n) { $(`meter-${n}`).innerHTML = meter(n); renderPreview(n); queueCheck(); }
+
+function renderEditor() {
+  renderFiles(); renderNets(); renderCols();
+  $("base").value = E.base; $("at").value = E.at;
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.when === E.when));
+  $("at").hidden = E.when !== "later";
+  $("tzlabel").textContent = S ? `Time zone: ${S.settings.timezone}` : "";
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { E.when = b.dataset.when; renderEditor(); });
+$("at").onchange = e => { E.at = e.target.value; updateFoot(); };
+
+function body() {
+  const captions = {}; for (const n of E.on) captions[n] = captionFor(n);
+  const b = { platforms: [...E.on], media: okFiles().map(f => f.path), caption: E.base, captions,
+              facebook_format: E.fbfmt, instagram_format: E.igfmt };
+  return b;
+}
+let checkTimer = null, checkSeq = 0;
+function queueCheck() { clearTimeout(checkTimer); checkTimer = setTimeout(runCheck, 450); }
+async function runCheck() {
+  if (!E.touched || !E.on.size || (!okFiles().length && !E.base && !Object.values(E.own).some(Boolean))) {
+    E.checked = false; E.issues = []; refreshIssues(); return; }
+  const seq = ++checkSeq;
+  try {
+    const r = await api("/api/check", body());
+    if (seq !== checkSeq) return;
+    E.issues = r.issues; E.checked = true; E.checkError = "";
+  } catch (e) { if (seq !== checkSeq) return; E.issues = []; E.checked = false; E.checkError = e.message; }
+  refreshIssues();
+}
+function refreshIssues() { for (const n of E.on) { const el = $(`iss-${n}`); if (el) el.innerHTML = issuesFor(n); } updateFoot(); }
+
+function blockers() {
+  const why = [];
+  if (!E.on.size) why.push("Pick a network.");
+  for (const n of E.on) if (!accountsFor(n).length) why.push(`Connect ${PNAME[n]} first.`);
+  if (E.on.has("youtube") && !E.title.trim()) why.push("YouTube needs a title.");
+  if (E.on.has("youtube") && !(okFiles().length === 1 && okFiles()[0].kind === "video")) why.push("YouTube needs exactly one video.");
+  if (E.on.has("instagram") && !okFiles().length) why.push("Instagram needs an image or a video.");
+  if (E.files.some(f => f.error)) why.push("Remove the files that could not be read.");
+  if (E.checkError) why.push(E.checkError);
+  const errs = E.issues.filter(i => i.level === "error").length;
+  if (errs) why.push(`Fix ${errs} problem${errs > 1 ? "s" : ""} marked in red.`);
+  if (E.when === "later" && !E.at) why.push("Pick a date and time.");
+  if (E.when === "later" && E.at && new Date(E.at) < new Date()) why.push("That time has passed.");
+  return why;
+}
+function updateFoot() {
+  const why = blockers(), n = E.on.size;
+  $("why").textContent = E.touched ? why[0] || "" : "";
+  $("submit").disabled = why.length > 0 || E.busy;
+  $("submit").textContent = E.busy ? "Sending…" : E.when === "now"
+    ? `Post now${n > 1 ? ` to ${n} networks` : ""}` : `Schedule${n > 1 ? ` on ${n} networks` : ""}`;
+}
+
+$("submit").onclick = async () => {
+  E.busy = true; updateFoot();
+  const b = { ...body(), publish_at: E.when === "now" ? "now" : E.at.replace("T", " ") };
+  const acct = {}; for (const n of E.on) if (E.acct[n]) acct[n] = E.acct[n];
+  Object.assign(b, { accounts: acct, share_to_feed: E.feed, youtube_privacy: E.privacy, made_for_kids: E.kids });
+  if (E.on.has("youtube")) {
+    Object.assign(b, { title: E.title, tags: E.tags.split(",").map(t => t.trim()).filter(Boolean) });
+    if (E.synthetic) b.contains_synthetic_media = true;
+    if (E.thumb.trim()) b.thumbnail = E.thumb.trim();
+  }
+  if (E.link.trim()) b.link = E.link.trim();
+  try {
+    const r = await api("/api/schedule", b);
+    toast((E.when === "now" ? "Sent to the queue. " : "Scheduled. ") + (r.notes || []).join(" "));
+    Object.assign(E, { files: [], base: "", cap: {}, own: {}, title: "", tags: "", thumb: "", link: "", issues: [],
+                       checked: false, touched: false, at: defaultTime() });
+    await load(); showView("queue");
+  } catch (e) { toast(e.message); }
+  finally { E.busy = false; updateFoot(); }
+};
+
 const q = new URLSearchParams(location.search).get("connected");
 if (q) { toast("Connected: " + q); history.replaceState(null, "", "/"); }
 load(); setInterval(load, 15000);

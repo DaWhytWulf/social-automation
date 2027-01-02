@@ -5,6 +5,7 @@ It only reads and writes the local queue; the worker (start-socialauto.bat) does
 from __future__ import annotations
 
 import logging
+import os
 
 from mcp.server.mcpserver import MCPServer
 
@@ -16,13 +17,23 @@ logging.basicConfig(filename=config.LOG_PATH, level=logging.INFO,
 mcp = MCPServer(
     "social-automation",
     instructions=(
-        "Schedules posts to the user's YouTube channel, Facebook Page and Instagram account from local "
+        "Schedules posts to the user's YouTube channels, Facebook Pages and Instagram accounts from local "
         "files on this PC (links are not supported). Call list_accounts first to see what is connected. "
         "Times without a UTC offset are read in the user's configured time zone (see list_accounts). "
         "Run check_media on the files and captions first and fix or explain any problems. Before "
         "scheduling, show the user the platforms, files, captions and time, and schedule only after they agree."
     ),
 )
+
+
+def _me() -> int:
+    """Claude acts for one app user, named by SOCIALAUTO_USER in .mcp.json (default admin)."""
+    name = os.environ.get("SOCIALAUTO_USER", "admin").strip() or "admin"
+    user = db.find_user(name)
+    if not user:
+        raise ValueError(f"There is no app user called {name}. Set SOCIALAUTO_USER in .mcp.json to a user "
+                         "from the dashboard's Users panel.")
+    return user["id"]
 
 
 def _brief(p: dict) -> dict:
@@ -32,11 +43,14 @@ def _brief(p: dict) -> dict:
 
 @mcp.tool()
 def list_accounts() -> dict:
-    """List the connected accounts (YouTube channels, Facebook Pages, Instagram accounts),
-    the time zone used for times without an offset, and whether the background worker is running."""
+    """List the connected accounts (YouTube channels, Facebook Pages, Instagram accounts) of the app
+    user Claude acts for, the time zone used for times without an offset, and whether the background
+    worker is running. A user can have several accounts per platform: then say which in 'accounts'."""
+    uid = _me()
     return {
+        "user": db.get_user(uid)["username"],
         "accounts": [{"platform": a["platform"], "id": a["account_id"], "name": a["name"]}
-                     for a in db.list_accounts()],
+                     for a in db.list_accounts(uid)],
         "timezone": config.load_settings().timezone,
         "worker_running": scheduler.worker_alive(),
     }
@@ -88,6 +102,7 @@ def schedule_post(
     Returns the created post ids (one per platform/account) and notes to pass on to the user.
     """
     return scheduler.schedule(
+        user_id=_me(),
         platforms=platforms, media_sources=media, publish_at=publish_at, caption=caption, title=title,
         captions=captions, tags=tags, accounts=accounts, facebook_format=facebook_format,
         instagram_format=instagram_format, youtube_privacy=youtube_privacy, made_for_kids=made_for_kids,
@@ -116,31 +131,26 @@ def check_media(
 def list_posts(status: str = "", limit: int = 30) -> list[dict]:
     """List posts, newest publish time first. status filter: queued, processing, scheduled (handed to
     YouTube/Facebook, which will publish it), published, failed, cancelled. Empty = all."""
-    return [_brief(p) for p in db.list_posts(status=status or None, limit=min(limit, 200))]
+    return [_brief(p) for p in db.list_posts(status=status or None, limit=min(limit, 200), user_id=_me())]
 
 
 @mcp.tool()
 def get_post(post_id: str) -> dict:
     """Full details of one post, including its error message if it failed."""
-    p = db.get_post(post_id)
-    if not p:
-        raise ValueError(f"No post {post_id}")
-    return p
+    return scheduler.own_post(_me(), post_id)
 
 
 @mcp.tool()
 def cancel_post(post_id: str) -> str:
     """Cancel a post. Queued posts are simply dropped. A Facebook post already scheduled on Facebook is
     deleted there. A YouTube video already uploaded must be deleted in YouTube Studio."""
-    return scheduler.cancel(post_id)
+    return scheduler.cancel(_me(), post_id)
 
 
 @mcp.tool()
 def reschedule_post(post_id: str, publish_at: str) -> str:
     """Change the time of a post that has not been sent to the platform yet (status queued or failed)."""
-    p = db.get_post(post_id)
-    if not p:
-        raise ValueError(f"No post {post_id}")
+    p = scheduler.own_post(_me(), post_id)
     if p["status"] not in ("queued", "failed"):
         return (f"It is already {p['status']} on {p['platform']}. Cancel it and schedule a new one, "
                 "or change the time in the platform's own app.")
@@ -152,10 +162,11 @@ def reschedule_post(post_id: str, publish_at: str) -> str:
 @mcp.tool()
 def retry_post(post_id: str) -> str:
     """Put a failed post back in the queue."""
-    return scheduler.retry(post_id)
+    return scheduler.retry(_me(), post_id)
 
 
 def main() -> None:
+    scheduler.migrate_secrets()
     mcp.run("stdio")
 
 

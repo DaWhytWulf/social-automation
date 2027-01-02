@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Social Automation</title>
+<style>
+  :root { --paper: #EEF1F4; --panel: #FFFFFF; --ink: #1B2330; --steel: #5B6878; --line: #D5DBE2;
+          --action: #2F5BD3; --failed: #B42318; --yt: #C4302B; --fb: #1F4FA8; --ig: #A0368F; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         background: var(--paper); color: var(--ink);
+         font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  main { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line);
+         border-radius: 10px; overflow: hidden; }
+  /* The one bold element: the three networks as one band across the top. */
+  .band { display: grid; grid-template-columns: 1fr 1fr 1fr; height: 8px; }
+  .band i:nth-child(1) { background: var(--yt); } .band i:nth-child(2) { background: var(--fb); }
+  .band i:nth-child(3) { background: var(--ig); }
+  form { padding: 26px 28px 28px; }
+  h1 { font: 600 22px/1.2 Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 4px; }
+  p { margin: 0 0 20px; color: var(--steel); font-size: 14px; }
+  label { display: block; font-size: 13px; color: var(--steel); margin-top: 12px; }
+  input { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px;
+          margin-top: 4px; background: #FAFBFC; color: var(--ink); }
+  button { width: 100%; margin-top: 20px; font: inherit; font-weight: 600; border: 1px solid var(--action);
+           background: var(--action); color: #fff; padding: 9px 12px; border-radius: 6px; cursor: pointer; }
+  button[disabled] { opacity: .6; cursor: default; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #9DB5F2; outline-offset: 2px; }
+  #err { color: var(--failed); font-size: 13.5px; margin-top: 14px; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="band" aria-hidden="true"><i></i><i></i><i></i></div>
+  <form id="login" novalidate>
+    <h1>Social Automation</h1>
+    <p>Sign in to see your accounts and posts.</p>
+    <label for="u">User name</label>
+    <input id="u" name="username" autocomplete="username" autofocus required>
+    <label for="p">Password</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">Sign in</button>
+    <div id="err" role="alert"></div>
+  </form>
+</main>
+<script>
+const TOKEN = "__TOKEN__";
+document.getElementById("login").onsubmit = async ev => {
+  ev.preventDefault();
+  const err = document.getElementById("err"), go = document.getElementById("go");
+  const username = document.getElementById("u").value.trim(), password = document.getElementById("p").value;
+  if (!username || !password) { err.textContent = "Enter your user name and password."; return; }
+  go.disabled = true; go.textContent = "Signing in…"; err.textContent = "";
+  try {
+    const r = await fetch("/api/login", {method: "POST", headers: {"x-token": TOKEN, "content-type": "application/json"},
+                                         body: JSON.stringify({username, password})});
+    if (r.ok) { location.replace("/"); return; }
+    const d = await r.json().catch(() => ({}));
+    err.textContent = d.detail || "Sign-in failed. Try again.";
+    if (r.status === 403) err.textContent = "The app was restarted. Reload this page and sign in again.";
+  } catch { err.textContent = "The app is not answering. Check that it is running, then try again."; }
+  go.disabled = false; go.textContent = "Sign in";
+};
+</script>
+</body>
+</html>
