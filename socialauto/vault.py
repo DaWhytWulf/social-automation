@@ -5,11 +5,13 @@ Windows caps one credential at 2560 bytes, so large values are split into number
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import keyring
 
-SERVICE = "social-automation"
+# A test copy can use its own store: SOCIALAUTO_VAULT=social-automation-test
+SERVICE = os.environ.get("SOCIALAUTO_VAULT", "social-automation")
 CHUNK = 1200  # characters; keyring stores UTF-16 on Windows, so 1200 chars stays under 2560 bytes
 
 

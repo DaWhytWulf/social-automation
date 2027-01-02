@@ -30,15 +30,17 @@ def parse_time(value: str) -> datetime:
     return dt.astimezone(ZoneInfo("UTC"))
 
 
-def _pick_accounts(platform: str, wanted: list[str] | None) -> list[dict]:
-    accs = db.list_accounts(platform)
+def _pick_accounts(user_id: int, platform: str, wanted: list[str] | None) -> list[dict]:
+    accs = db.list_accounts(user_id, platform)
     if not accs:
         raise ValueError(f"No {platform} account is connected. Connect it in the dashboard first.")
     if wanted:
         w = {x.lower().lstrip("@") for x in wanted}
         chosen = [a for a in accs if a["account_id"].lower() in w or a["name"].lower() in w]
-        if chosen:
-            return chosen
+        if len(chosen) < len(w):
+            names = ", ".join(f"{a['name']} ({a['account_id']})" for a in accs)
+            raise ValueError(f"Not every {platform} account asked for is connected. Connected: {names}.")
+        return chosen
     if len(accs) == 1:
         return accs
     names = ", ".join(f"{a['name']} ({a['account_id']})" for a in accs)
@@ -96,7 +98,7 @@ def check(*, platforms: list[str], media_sources: list[str], caption: str = "",
     return {"ok": not any(i["level"] == "error" for i in issues), "issues": issues, "files": facts}
 
 
-def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str = "now",
+def schedule(*, user_id: int, platforms: list[str], media_sources: list[str], publish_at: str = "now",
              caption: str = "", title: str = "", captions: dict | None = None,
              tags: list[str] | None = None, accounts: dict | None = None,
              facebook_format: str = "auto", instagram_format: str = "auto",
@@ -118,7 +120,7 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
         wanted = accounts.get(platform)
         if isinstance(wanted, str):
             wanted = [wanted]
-        for acc in _pick_accounts(platform, wanted):
+        for acc in _pick_accounts(user_id, platform, wanted):
             text = captions.get(platform, caption)
             if platform == "youtube" and not (title or "").strip():
                 raise ValueError("YouTube needs a title.")
@@ -147,7 +149,7 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
     group = uuid.uuid4().hex[:10]
     created = []
     for p in plan:
-        row = db.add_post(group_id=group, platform=p["platform"], account_id=p["account_id"], kind=p["kind"],
+        row = db.add_post(user_id=user_id, group_id=group, platform=p["platform"], account_id=p["account_id"], kind=p["kind"],
                           media=sources, title=title, caption=p["text"], options=p["opts"], publish_at=when)
         created.append({"id": row["id"], "platform": p["platform"], "account": p["account"], "kind": p["kind"]})
 
@@ -167,10 +169,16 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
     return {"group_id": group, "publish_at_utc": db.iso(when), "posts": created, "notes": notes}
 
 
-def cancel(post_id: str) -> str:
+def own_post(user_id: int, post_id: str) -> dict:
+    """The post if it belongs to this user; other users' posts look the same as missing ones."""
     p = db.get_post(post_id)
-    if not p:
+    if not p or p.get("user_id", db.ADMIN_ID) != user_id:
         raise ValueError(f"No post {post_id}")
+    return p
+
+
+def cancel(user_id: int, post_id: str) -> str:
+    p = own_post(user_id, post_id)
     if p["status"] in ("queued", "failed"):
         db.update_post(post_id, status="cancelled")
         return "Cancelled. Nothing had been sent."
@@ -184,12 +192,23 @@ def cancel(post_id: str) -> str:
     return f"Nothing to cancel: the post is {p['status']}."
 
 
-def retry(post_id: str) -> str:
-    p = db.get_post(post_id)
-    if not p or p["status"] != "failed":
+def retry(user_id: int, post_id: str) -> str:
+    p = own_post(user_id, post_id)
+    if p["status"] != "failed":
         return "Only failed posts can be retried."
     db.update_post(post_id, status="queued", attempts=0, next_try_at=None, error=None)
     return "Queued again."
+
+
+def migrate_secrets() -> None:
+    """Older versions kept one Google and one Meta token; move them to admin's sign-ins."""
+    from . import google_auth, meta
+    db.list_users()               # makes sure the database is migrated first
+    for mod in (google_auth, meta):
+        try:
+            mod.migrate_secrets()
+        except Exception:  # noqa: BLE001
+            log.exception("moving saved sign-ins failed")
 
 
 # ---------------- worker ----------------
@@ -243,6 +262,7 @@ def tick() -> int:
 
 
 def run_worker(stop: threading.Event) -> None:
+    migrate_secrets()
     n = db.reset_stuck()
     if n:
         log.warning("%s interrupted post(s) put back in the queue", n)
