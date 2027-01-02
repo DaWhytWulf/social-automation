@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 from datetime import timedelta
 
 import pytest
@@ -59,7 +60,7 @@ def test_rejects_past_time_missing_file_and_unconnected(files, accounts):
     with pytest.raises(ValueError, match="past"):
         scheduler.schedule(user_id=1, platforms=["facebook"], media_sources=[], caption="x", publish_at="2020-01-01")
     with pytest.raises(ValueError, match="not found"):
-        scheduler.schedule(user_id=1, platforms=["facebook"], media_sources=["E:/nope/missing.mp4"], publish_at="now")
+        scheduler.schedule(user_id=1, platforms=["facebook"], media_sources=[str(Path(files["video"]).with_name("missing.mp4"))], publish_at="now")
     db.remove_account(1, "instagram", "IG1")
     with pytest.raises(ValueError, match="No instagram account"):
         scheduler.schedule(user_id=1, platforms=["instagram"], media_sources=[files["image"]], publish_at="now")

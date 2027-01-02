@@ -282,7 +282,7 @@ def refresh_login(request: Request, login_id: str):
     try:
         names = _provider(login).refresh_login(login_id)
     except Exception:  # noqa: BLE001
-        log.exception("reloading sign-in %s failed", login_id)
+        log.exception("reloading sign-in %s failed", login["id"])    # the stored id, not the URL's
         raise HTTPException(400, "Reloading failed. Sign in to this account again; the reason is in "
                                  "data/socialauto.log.") from None
     return {"accounts": names}
