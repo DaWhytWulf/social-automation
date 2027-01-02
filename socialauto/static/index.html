@@ -315,6 +315,7 @@ async function api(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body)});
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 || (r.status === 403 && data.detail === "bad token")) { location.replace("/"); throw new Error("Sign in again."); }
+  if (r.status >= 500) throw new Error("Something went wrong in the app. The details are in data/socialauto.log.");
   if (!r.ok) throw new Error(data.detail || r.statusText);
   return data;
 }

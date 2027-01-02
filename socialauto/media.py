@@ -11,6 +11,7 @@ import os
 import re
 import secrets as pysecrets
 import shutil
+import string
 import subprocess
 import threading
 import time
@@ -18,24 +19,50 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import config
+from .errors import UserError
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
 IMAGE_FORMATS = ["JPEG", "PNG", "WEBP", "BMP", "GIF"]   # never TIFF and other rarely used decoders
 
 _LINK = re.compile(r"^(?:[a-z][a-z0-9+.-]*://|drive:|www\.)", re.IGNORECASE)
+_NETWORK = re.compile(r"^(?:\\\\|//)")      # \\server\share, //server, \\?\ and \\.\ device paths
+
+
+def _local_roots() -> list[str]:
+    return [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
+
+
+def source_problem(source: str) -> tuple[str | None, str | None]:
+    """(absolute path, None) for a video or image on a drive of this PC, else (None, reason).
+
+    Network paths are refused before anything touches them: opening one would make Windows send the
+    user's sign-in to that computer.
+    """
+    raw = str(source).strip().strip('"')
+    if _LINK.match(raw):
+        return None, (f"Links are not supported ({raw[:60]}). Use the path of a file on this PC, "
+                      "for example E:\\Videos\\clip.mp4.")
+    if _NETWORK.match(raw):
+        return None, "Network paths are not supported. Copy the file to a drive of this PC first."
+    full = os.path.realpath(os.path.abspath(os.path.expanduser(raw)))
+    for root in _local_roots():
+        if full.startswith(root):
+            if not os.path.isfile(full):
+                return None, f"File not found: {full}"
+            if Path(full).suffix.lower() not in VIDEO_EXT | IMAGE_EXT:
+                return None, (f"Unsupported file type: {Path(full).name}. Use a video "
+                              f"({', '.join(sorted(VIDEO_EXT))}) or an image ({', '.join(sorted(IMAGE_EXT))}).")
+            return full, None
+    return None, "Use a file on a drive of this PC (for example E:\\Videos\\clip.mp4)."
 
 
 def normalize_source(source: str) -> str:
-    """Absolute path of a local file. Refuses links; raises if the file is missing."""
-    raw = source.strip().strip('"')
-    if _LINK.match(raw):
-        raise ValueError(f"Links are not supported ({raw[:60]}). Use the path of a file on this PC, "
-                         "for example E:\\Videos\\clip.mp4.")
-    p = Path(raw).expanduser()
-    if not p.is_file():
-        raise FileNotFoundError(f"File not found: {p}")
-    return str(p.resolve())
+    """Absolute path of a local video or image. Raises UserError for links, network paths or missing files."""
+    path, problem = source_problem(source)
+    if problem:
+        raise UserError(problem)
+    return path
 
 
 def kind_of(source: str) -> str:
@@ -45,7 +72,7 @@ def kind_of(source: str) -> str:
         return "video"
     if ext in IMAGE_EXT:
         return "image"
-    raise ValueError(f"Unsupported file type: {source}")
+    raise UserError(f"Unsupported file type: {Path(source).name}")
 
 
 def fetch(source: str) -> Path:
@@ -91,11 +118,18 @@ def _ratio(value: str) -> float:
 
 
 def probe(path: str) -> dict | None:
-    """Facts about one file, or None if it cannot be inspected (no ffprobe).
+    """Facts about one file, or None if it cannot be inspected (no ffprobe). Raises UserError if unreadable."""
+    facts, problem = read(path)
+    if problem:
+        raise UserError(problem)
+    return facts
+
+
+def read(path: str) -> tuple[dict | None, str | None]:
+    """(facts, None), (None, None) when there is no ffprobe, or (None, reason) if the file is unreadable.
 
     Video: {"kind", "size", "duration", "width", "height", "fps", "vcodec", "acodec", "container"}.
     Width and height are as displayed (phone rotation applied). Image: {"kind", "size", "width", "height"}.
-    Raises ValueError if the file is not a readable video or image.
     """
     p = Path(path)
     size = p.stat().st_size
@@ -104,20 +138,20 @@ def probe(path: str) -> dict | None:
         try:
             with Image.open(p, formats=IMAGE_FORMATS) as im:
                 w, h = im.size
-        except (UnidentifiedImageError, OSError) as exc:
-            raise ValueError(f"{p.name} is not a readable image.") from exc
-        return {"kind": "image", "size": size, "width": w, "height": h}
+        except (UnidentifiedImageError, OSError):
+            return None, f"{p.name} is not a readable image."
+        return {"kind": "image", "size": size, "width": w, "height": h}, None
 
     exe = ffprobe_path()
     if not exe:
-        return None
+        return None, None
     try:
         out = subprocess.run(
             [exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(p)],
             capture_output=True, text=True, timeout=120,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError(f"{p.name} could not be read in time.") from exc
+    except subprocess.TimeoutExpired:
+        return None, f"{p.name} could not be read in time."
     try:
         info = json.loads(out.stdout or "{}")
     except json.JSONDecodeError:
@@ -125,7 +159,7 @@ def probe(path: str) -> dict | None:
     streams = info.get("streams") or []
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     if out.returncode != 0 or not video:
-        raise ValueError(f"{p.name} is not a readable video.")
+        return None, f"{p.name} is not a readable video."
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     w, h = int(video.get("width") or 0), int(video.get("height") or 0)
     rotation = 0
@@ -143,7 +177,7 @@ def probe(path: str) -> dict | None:
         "fps": round(_ratio(video.get("avg_frame_rate") or video.get("r_frame_rate") or ""), 2),
         "vcodec": video.get("codec_name", ""), "acodec": (audio or {}).get("codec_name", ""),
         "container": fmt.get("format_name", ""),
-    }
+    }, None
 
 
 def to_jpeg(path: Path) -> Path:

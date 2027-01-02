@@ -16,6 +16,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import config, db, google_auth, media, meta, scheduler
+from .errors import UserError
 from .meta import redact
 
 log = logging.getLogger("socialauto")
@@ -45,6 +46,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(UserError)
+async def user_error(request: Request, exc: UserError):
+    """Problems the person can fix come back as 400 with the app's own message; nothing else is shown."""
+    return JSONResponse({"detail": redact(exc.message)}, status_code=400)
 
 
 @app.middleware("http")
@@ -147,12 +154,8 @@ def add_user(request: Request, body: dict = Body(...)):
     name = str(body.get("username", "")).strip()
     if not _NAME.match(name):
         raise HTTPException(400, "User names are 3 to 32 letters, digits, dots, dashes or underscores.")
-    try:
-        user = db.create_user(name, _check_new_password(str(body.get("password", ""))),
-                              is_admin=bool(body.get("is_admin")))
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    return user
+    return db.create_user(name, _check_new_password(str(body.get("password", ""))),
+                          is_admin=bool(body.get("is_admin")))
 
 
 @app.post("/api/users/{user_id}/password")
@@ -209,10 +212,7 @@ def state(request: Request):
 @app.post("/api/google/client")
 def google_client(request: Request, body: dict = Body(...)):
     _admin(request)
-    try:
-        google_auth.save_client_config(body.get("json", ""))
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+    google_auth.save_client_config(body.get("json", ""))
     return {"ok": True}
 
 
@@ -227,7 +227,7 @@ def google_callback(request: Request, state: str = "", error: str = ""):
         return HTMLResponse(f"<p>Google sign-in was cancelled: {html.escape(error)}</p><a href='/'>Back</a>")
     try:
         names = google_auth.finish(state, str(request.url).replace("127.0.0.1", "localhost"), _me(request)["id"])
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("google connect failed")
         return HTMLResponse("<p>Google connection failed. The reason is in data/socialauto.log.</p>"
                             "<a href='/'>Back</a>", status_code=400)
@@ -256,7 +256,7 @@ def meta_callback(request: Request, state: str = "", code: str = "", error_descr
         return HTMLResponse(f"<p>Meta sign-in was cancelled. {html.escape(error_description)}</p><a href='/'>Back</a>")
     try:
         names = meta.finish(state, code, f"{_base()}/auth/meta/callback", _me(request)["id"])
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("meta connect failed")
         return HTMLResponse("<p>Meta connection failed. The reason is in data/socialauto.log.</p>"
                             "<a href='/'>Back</a>", status_code=400)
@@ -281,8 +281,10 @@ def refresh_login(request: Request, login_id: str):
     login = _own_login(request, login_id)
     try:
         names = _provider(login).refresh_login(login_id)
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, redact(str(e)))
+    except Exception:  # noqa: BLE001
+        log.exception("reloading sign-in %s failed", login_id)
+        raise HTTPException(400, "Reloading failed. Sign in to this account again; the reason is in "
+                                 "data/socialauto.log.") from None
     return {"accounts": names}
 
 
@@ -308,13 +310,10 @@ def remove_account(request: Request, body: dict = Body(...)):
 @app.post("/api/posts/{pid}/{action}")
 def post_action(request: Request, pid: str, action: str):
     uid = _me(request)["id"]
-    try:
-        if action == "cancel":
-            return {"message": scheduler.cancel(uid, pid)}
-        if action == "retry":
-            return {"message": scheduler.retry(uid, pid)}
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, str(e))
+    if action == "cancel":
+        return {"message": scheduler.cancel(uid, pid)}
+    if action == "retry":
+        return {"message": scheduler.retry(uid, pid)}
     raise HTTPException(404, "unknown action")
 
 
@@ -322,10 +321,6 @@ def post_action(request: Request, pid: str, action: str):
 
 _previews: dict[str, str] = {}          # random token -> file the page has picked (for <video>/<img>)
 _dialog_lock = threading.Lock()
-
-
-def _bad_request(exc: Exception) -> HTTPException:
-    return HTTPException(400, redact(str(exc)))
 
 
 @app.post("/api/media/browse")
@@ -354,17 +349,15 @@ def media_inspect(body: dict = Body(...)):
     out = []
     for raw in body.get("paths", [])[:20]:
         item = {"input": raw}
-        try:
-            path = media.normalize_source(str(raw))
-            item.update(path=path, name=Path(path).name, kind=media.kind_of(path))
-        except (ValueError, OSError) as e:
-            item["error"] = str(e)
+        path, problem = media.source_problem(str(raw))
+        if problem:
+            item["error"] = problem
             out.append(item)
             continue
-        try:
-            item["facts"] = media.probe(path)
-        except ValueError as e:
-            item["error"] = str(e)
+        item.update(path=path, name=Path(path).name, kind=media.kind_of(path))
+        item["facts"], problem = media.read(path)
+        if problem:
+            item["error"] = problem
         token = pysecrets.token_urlsafe(24)
         _previews[token] = path
         item["preview"] = f"/preview/{token}"
@@ -389,20 +382,15 @@ def _post_args(body: dict) -> dict:
 
 @app.post("/api/check")
 def check_post(body: dict = Body(...)):
-    try:
-        return scheduler.check(**_post_args(body))
-    except (ValueError, OSError) as e:
-        raise _bad_request(e)
+    return scheduler.check(**_post_args(body))
 
 
 @app.post("/api/schedule")
 def schedule_post(request: Request, body: dict = Body(...)):
     extra = ("publish_at", "title", "tags", "accounts", "youtube_privacy", "made_for_kids",
              "contains_synthetic_media", "thumbnail", "link", "share_to_feed")
-    try:
-        return scheduler.schedule(user_id=_me(request)["id"], **_post_args(body), **{k: body[k] for k in extra if k in body})
-    except (ValueError, OSError) as e:
-        raise _bad_request(e)
+    return scheduler.schedule(user_id=_me(request)["id"], **_post_args(body),
+                              **{k: body[k] for k in extra if k in body})
 
 
 @app.post("/api/settings")

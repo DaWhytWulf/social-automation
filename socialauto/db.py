@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
 from . import config, passwords
+from .errors import UserError
 
 _lock = threading.Lock()
 
@@ -168,7 +169,7 @@ def create_user(username: str, password: str, is_admin: bool = False) -> dict:
             cur = con.execute("INSERT INTO users(id, username, pw_hash, is_admin, created_at) VALUES (?,?,?,?,?)",
                               (new_id, username, passwords.hash_password(password), int(is_admin), iso(now_utc())))
         except sqlite3.IntegrityError:
-            raise ValueError(f"The user name {username} is taken.") from None
+            raise UserError(f"The user name {username} is taken.") from None
         return _user(con.execute("SELECT * FROM users WHERE id=?", (cur.lastrowid,)).fetchone())
 
 

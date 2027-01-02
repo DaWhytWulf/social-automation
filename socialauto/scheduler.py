@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import config, db, media, preflight
+from .errors import UserError
 from .meta import redact
 from .platforms import PUBLISHERS
 
@@ -24,7 +25,11 @@ def parse_time(value: str) -> datetime:
     v = (value or "now").strip()
     if v.lower() == "now":
         return db.now_utc()
-    dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    try:
+        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        raise UserError(f"{v[:40]} is not a time the app can read. Use 'now' or a time like "
+                        "2027-01-05 19:00.") from None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=ZoneInfo(config.load_settings().timezone))
     return dt.astimezone(ZoneInfo("UTC"))
@@ -33,47 +38,47 @@ def parse_time(value: str) -> datetime:
 def _pick_accounts(user_id: int, platform: str, wanted: list[str] | None) -> list[dict]:
     accs = db.list_accounts(user_id, platform)
     if not accs:
-        raise ValueError(f"No {platform} account is connected. Connect it in the dashboard first.")
+        raise UserError(f"No {platform} account is connected. Connect it in the dashboard first.")
     if wanted:
         w = {x.lower().lstrip("@") for x in wanted}
         chosen = [a for a in accs if a["account_id"].lower() in w or a["name"].lower() in w]
         if len(chosen) < len(w):
             names = ", ".join(f"{a['name']} ({a['account_id']})" for a in accs)
-            raise ValueError(f"Not every {platform} account asked for is connected. Connected: {names}.")
+            raise UserError(f"Not every {platform} account asked for is connected. Connected: {names}.")
         return chosen
     if len(accs) == 1:
         return accs
     names = ", ".join(f"{a['name']} ({a['account_id']})" for a in accs)
-    raise ValueError(f"Several {platform} accounts are connected: {names}. Say which one in 'accounts'.")
+    raise UserError(f"Several {platform} accounts are connected: {names}. Say which one in 'accounts'.")
 
 
 def _kind_for(platform: str, kinds: list[str], fmt: str) -> str:
     n = len(kinds)
     if platform == "youtube":
         if n != 1 or kinds[0] != "video":
-            raise ValueError("YouTube needs exactly one video file.")
+            raise UserError("YouTube needs exactly one video file.")
         return "video"
     if platform == "facebook":
         if n == 0:
             return "text"
         if n > 1:
-            raise ValueError("Facebook posts here take one image or one video. Schedule extra files separately.")
+            raise UserError("Facebook posts here take one image or one video. Schedule extra files separately.")
         if kinds[0] == "image":
             return "image"
         return "video" if fmt == "video" else "reel"
     if platform == "instagram":
         if n == 0:
-            raise ValueError("Instagram needs at least one image or video.")
+            raise UserError("Instagram needs at least one image or video.")
         if fmt == "story":
             if n != 1:
-                raise ValueError("An Instagram story takes one file.")
+                raise UserError("An Instagram story takes one file.")
             return "story"
         if n > 1:
             if n > 20:
-                raise ValueError("An Instagram carousel takes at most 20 files.")
+                raise UserError("An Instagram carousel takes at most 20 files.")
             return "carousel"
         return "image" if kinds[0] == "image" else "reel"
-    raise ValueError(f"Unknown platform '{platform}'. Use youtube, facebook or instagram.")
+    raise UserError(f"Unknown platform '{platform}'. Use youtube, facebook or instagram.")
 
 
 def _kinds_for(platforms: list[str], kinds: list[str], facebook_format: str,
@@ -107,7 +112,7 @@ def schedule(*, user_id: int, platforms: list[str], media_sources: list[str], pu
              link: str = "", share_to_feed: bool = True, skip_media_checks: bool = False) -> dict:
     when = parse_time(publish_at)
     if when < db.now_utc() - timedelta(minutes=5):
-        raise ValueError(f"The publish time {when.isoformat()} is in the past.")
+        raise UserError(f"The publish time {when.isoformat()} is in the past.")
     sources = [media.normalize_source(s) for s in media_sources]
     kinds = [media.kind_of(s) for s in sources]
     if thumbnail:
@@ -123,7 +128,7 @@ def schedule(*, user_id: int, platforms: list[str], media_sources: list[str], pu
         for acc in _pick_accounts(user_id, platform, wanted):
             text = captions.get(platform, caption)
             if platform == "youtube" and not (title or "").strip():
-                raise ValueError("YouTube needs a title.")
+                raise UserError("YouTube needs a title.")
             opts = {"tags": tags or []}
             if platform == "youtube":
                 opts.update(privacy=youtube_privacy, made_for_kids=made_for_kids,
@@ -143,7 +148,7 @@ def schedule(*, user_id: int, platforms: list[str], media_sources: list[str], pu
     if not skip_media_checks:
         issues, _ = preflight.check([(p["platform"], p["kind"], p["text"]) for p in plan], sources)
         if any(i["level"] == "error" for i in issues):
-            raise ValueError(preflight.summary(issues))
+            raise UserError(preflight.summary(issues))
         warnings = [i for i in issues if i["level"] == "warning"]
 
     group = uuid.uuid4().hex[:10]
@@ -173,7 +178,7 @@ def own_post(user_id: int, post_id: str) -> dict:
     """The post if it belongs to this user; other users' posts look the same as missing ones."""
     p = db.get_post(post_id)
     if not p or p.get("user_id", db.ADMIN_ID) != user_id:
-        raise ValueError(f"No post {post_id}")
+        raise UserError(f"No post {post_id}")
     return p
 
 

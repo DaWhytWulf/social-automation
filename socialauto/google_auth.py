@@ -12,6 +12,7 @@ from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 
 from . import db, vault
+from .errors import UserError
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
@@ -38,9 +39,13 @@ def migrate_secrets() -> None:
 
 
 def save_client_config(raw_json: str) -> None:
-    cfg = json.loads(raw_json)
-    if "installed" not in cfg and "web" not in cfg:
-        raise ValueError("This is not a Google OAuth client JSON (needs an 'installed' or 'web' section).")
+    bad = UserError("This is not a Google OAuth client JSON (needs an 'installed' or 'web' section).")
+    try:
+        cfg = json.loads(raw_json)
+    except ValueError:
+        raise bad from None
+    if not isinstance(cfg, dict) or ("installed" not in cfg and "web" not in cfg):
+        raise bad
     vault.set_secret("google_client", cfg)
 
 

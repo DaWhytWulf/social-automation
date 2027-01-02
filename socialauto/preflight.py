@@ -146,11 +146,9 @@ def check(items: list[tuple[str, str, str]], sources: list[str]) -> tuple[list[d
     facts: dict[str, dict | None] = {}
     issues: list[dict] = []
     for src in sources:
-        try:
-            facts[src] = media.probe(src)
-        except ValueError as exc:
-            facts[src] = None
-            issues.append(_issue("error", "all", Path(src).name, str(exc), "Check the file opens in a player, "
+        facts[src], problem = media.read(src)
+        if problem:
+            issues.append(_issue("error", "all", Path(src).name, problem, "Check the file opens in a player, "
                                  "or export it again."))
     if any(v is None and media.kind_of(s) == "video" for s, v in facts.items()) and not media.ffprobe_path():
         issues.append(_issue("warning", "all", "", "Videos were not checked because ffprobe (FFmpeg) was not "

@@ -8,10 +8,10 @@ from socialauto import config, db, media, scheduler, vault
 from socialauto.platforms import PUBLISHERS, Facebook, Instagram
 
 
-def _client(username="admin", password="admin"):
+def _client(username="admin", password="admin", raise_errors=True):
     """A dashboard client that has signed in."""
     from socialauto import server
-    c = TestClient(server.app, base_url="http://localhost:8765")
+    c = TestClient(server.app, base_url="http://localhost:8765", raise_server_exceptions=raise_errors)
     h = {"x-token": server.SESSION_TOKEN}
     r = c.post("/api/login", json={"username": username, "password": password}, headers=h)
     assert r.status_code == 200, r.text
@@ -58,7 +58,7 @@ def test_instagram_carousel_and_facebook_text(files, accounts):
 def test_rejects_past_time_missing_file_and_unconnected(files, accounts):
     with pytest.raises(ValueError, match="past"):
         scheduler.schedule(user_id=1, platforms=["facebook"], media_sources=[], caption="x", publish_at="2020-01-01")
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(ValueError, match="not found"):
         scheduler.schedule(user_id=1, platforms=["facebook"], media_sources=["E:/nope/missing.mp4"], publish_at="now")
     db.remove_account(1, "instagram", "IG1")
     with pytest.raises(ValueError, match="No instagram account"):
@@ -291,7 +291,7 @@ def _video(**kw):
 
 
 def _stub(monkeypatch, facts):
-    monkeypatch.setattr(media, "probe", lambda path: facts(path) if callable(facts) else facts)
+    monkeypatch.setattr(media, "read", lambda path: (facts(path) if callable(facts) else facts, None))
 
 
 def test_good_vertical_short_passes_everywhere(files, accounts, monkeypatch):
@@ -341,9 +341,7 @@ def test_instagram_image_ratio_and_caption_limits(files, accounts, monkeypatch):
 
 
 def test_unreadable_file_and_skip_checks(files, accounts, monkeypatch):
-    def bad(path):
-        raise ValueError("clip.mp4 is not a readable video.")
-    monkeypatch.setattr(media, "probe", bad)
+    monkeypatch.setattr(media, "read", lambda path: (None, "clip.mp4 is not a readable video."))
     with pytest.raises(ValueError, match="not a readable video"):
         scheduler.schedule(user_id=1, platforms=["instagram"], media_sources=[files["video"]], publish_at="2099-01-01")
     r = scheduler.schedule(user_id=1, platforms=["instagram"], media_sources=[files["video"]], publish_at="2099-01-01",
@@ -628,3 +626,18 @@ def test_removing_a_user_cleans_up(accounts):
     assert db.list_posts(user_id=bob["id"])[0]["status"] == "cancelled"
     carol = db.create_user("carol", "longenough1")
     assert carol["id"] != bob["id"] and db.list_posts(user_id=carol["id"]) == []    # ids are never reused
+
+
+def test_network_paths_are_refused_before_touching_them():
+    for raw in (r"\\\\server\\share\\clip.mp4", "//server/share/clip.mp4", r"\\\\?\\UNC\\server\\s\\a.mp4"):
+        path, problem = media.source_problem(raw)
+        assert path is None and "Network paths" in problem
+
+
+def test_unexpected_errors_do_not_reach_the_browser(accounts, monkeypatch):
+    c, h = _client(raise_errors=False)
+    def boom(**kw):
+        raise RuntimeError("secret internals at C:\\hidden\\stack.py line 9")
+    monkeypatch.setattr(scheduler, "check", boom)
+    r = c.post("/api/check", json={"platforms": ["youtube"], "media": []}, headers=h)
+    assert r.status_code == 500 and "secret internals" not in r.text
