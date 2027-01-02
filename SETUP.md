@@ -1,7 +1,7 @@
 # Social Automation: setup
 
-Schedules posts to your YouTube channel, Facebook Page and Instagram account from files on this PC or in
-Google Drive. You (or Claude) add posts; a worker on this PC sends them.
+Schedules posts to your YouTube channel, Facebook Page and Instagram account from files on this PC. You (or Claude) add posts; a worker on this PC sends them. Links (Google Drive or
+any URL) are not accepted: point Claude at the file on your PC.
 
 - Code and data: `E:\Karan's Projects\Social Automation` (queue database and cache in `data\`)
 - Python environment: `D:\Claude\Claude Code Skills\tools\social-automation\venv`
@@ -25,10 +25,10 @@ Double-click `start-socialauto.bat`. The dashboard opens at http://localhost:876
 stops the worker. To start it with Windows, run `install-startup.ps1` once (it adds a shortcut to your
 Startup folder).
 
-## 2. Connect Google (YouTube and Drive)
+## 2. Connect Google (YouTube)
 
 1. Go to https://console.cloud.google.com and create a project (for example "Social Automation").
-2. In **APIs & Services > Library**, enable **YouTube Data API v3** and **Google Drive API**.
+2. In **APIs & Services > Library**, enable **YouTube Data API v3**.
 3. In **Google Auth Platform** (OAuth consent screen): choose External, fill in the app name and your email,
    and add yourself under **Test users**.
 4. Under **Clients**, create an OAuth client of type **Web application**. Under **Authorized redirect URIs**
@@ -39,7 +39,7 @@ Startup folder).
    click **Publish app** on the consent screen. For your own use you can skip Google's verification; you
    will see an "unverified app" warning when you sign in, which is expected.
 
-The app asks only for: upload videos, read your channel name, and read Drive files.
+The app asks only for: upload videos and read your channel name.
 
 ## 3. Connect Meta (Facebook Page and Instagram)
 
@@ -87,11 +87,18 @@ For Claude Desktop, add this to `claude_desktop_config.json` (Settings > Develop
 
 Then ask, for example:
 - "Schedule E:\Karan's Projects\BOM-YT\kailasa\post\final.mp4 on YouTube, Facebook and Instagram tomorrow at 7 pm with this caption..."
-- "Find the Roopkund video in my Drive and post it to Instagram on Friday at 6:30 pm."
+- "Check E:\Videos\roopkund.mp4 for Instagram and Facebook, then post it on Friday at 6:30 pm."
 - "What's in the queue?" / "Cancel the Facebook post for Saturday."
 
 Claude's tools: `list_accounts`, `schedule_post`, `list_posts`, `get_post`, `cancel_post`, `reschedule_post`,
-`retry_post`, `find_drive_files`. The worker (step 1) must be running for anything to be sent.
+`retry_post`, `check_media`. The worker (step 1) must be running for anything to be sent.
+
+**File checks.** Before a post is queued, the app reads each file (with FFmpeg's `ffprobe`) and checks it
+against each network's published limits: video length, file size, frame rate, codec, resolution and shape,
+image shape, and Instagram's caption, hashtag and mention limits. Problems that the network would reject
+stop the post and come with a fix; recommendations come back as notes. Claude can run `check_media` first.
+`ffprobe` is found on PATH or in `D:\Claude\Claude Code Skills\tools\FFmpeg\`; set `SOCIALAUTO_FFPROBE`
+to another path, or to `off` to skip video checks.
 
 ## 5. Instagram image posts (optional)
 
@@ -118,7 +125,7 @@ minutes ahead with the worker running.
 - Failed posts are retried twice, 5 and 10 minutes apart, then marked Failed. Retry from the dashboard or ask Claude.
 - Cancelling a post already scheduled on Facebook deletes it there. A YouTube video already uploaded has to be
   deleted in YouTube Studio (the app has upload-only access).
-- Drive files are downloaded to `data\cache` and deleted after all platforms in that post are done.
+- Keep scheduled files where they are until the post is out; the app reads them from that path at send time.
 - Log file: `data\socialauto.log`.
 
 ## Tests

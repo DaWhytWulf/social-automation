@@ -155,10 +155,17 @@ def test_vault_chunks_long_values():
     assert vault.get_secret("big") is None
 
 
-def test_drive_links():
-    assert media.drive_id("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing") == "1AbCdEfGhIjKlMnOp"
-    assert media.drive_id("drive:1AbCdEfGhIjKlMnOp") == "1AbCdEfGhIjKlMnOp"
-    assert media.drive_id("E:/videos/a.mp4") is None
+def test_links_are_refused(files):
+    for link in ("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view", "drive:1AbCdEfGhIjKlMnOp",
+                 "http://example.com/a.mp4", "www.example.com/a.mp4"):
+        with pytest.raises(ValueError, match="Links are not supported"):
+            media.normalize_source(link)
+    assert media.normalize_source(files["video"]).endswith("clip.mp4")
+
+
+def test_moved_file_fails_clearly(tmp_path):
+    with pytest.raises(FileNotFoundError, match="moved or deleted"):
+        media.fetch(str(tmp_path / "gone.mp4"))
 
 
 def test_png_becomes_jpeg(files):
@@ -217,7 +224,8 @@ def test_mcp_tools_registered():
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
     assert {"list_accounts", "schedule_post", "list_posts", "cancel_post", "reschedule_post",
-            "retry_post", "find_drive_files", "get_post"} <= names
+            "retry_post", "check_media", "get_post"} <= names
+    assert "find_drive_files" not in names
 
 
 # ---------- security fixes ----------
@@ -259,3 +267,105 @@ def test_cloudflared_must_be_in_tools_dir(monkeypatch):
     outside.write_bytes(b"x")
     assert c.post("/api/settings", json={"cloudflared_path": str(outside)}, headers=h).status_code == 400
     assert c.post("/api/settings", json={"cloudflared_path": str(tools / ".." / "cloudflared.exe")}, headers=h).status_code == 400
+
+
+# ---------- file checks before scheduling ----------
+
+def _video(**kw):
+    f = {"kind": "video", "size": 20 * 1024 * 1024, "duration": 45.0, "width": 1080, "height": 1920,
+         "fps": 30.0, "vcodec": "h264", "acodec": "aac", "container": "mov,mp4,m4a,3gp,3g2,mj2"}
+    f.update(kw)
+    return f
+
+
+def _stub(monkeypatch, facts):
+    monkeypatch.setattr(media, "probe", lambda path: facts(path) if callable(facts) else facts)
+
+
+def test_good_vertical_short_passes_everywhere(files, accounts, monkeypatch):
+    _stub(monkeypatch, _video())
+    r = scheduler.check(platforms=["youtube", "facebook", "instagram"], media_sources=[files["video"]])
+    assert r["ok"] and all(i["level"] == "warning" for i in r["issues"])
+    assert any("Short" in i["problem"] for i in r["issues"])           # YouTube note only
+
+
+def test_long_video_blocks_reels_but_not_youtube(files, accounts, monkeypatch):
+    _stub(monkeypatch, _video(duration=20 * 60))
+    r = scheduler.check(platforms=["youtube", "facebook", "instagram"], media_sources=[files["video"]])
+    errs = {(i["platform"], i["level"]) for i in r["issues"]}
+    assert ("instagram", "error") in errs and ("facebook", "error") in errs
+    assert ("youtube", "warning") in errs and ("youtube", "error") not in errs
+    with pytest.raises(ValueError, match="90 s"):
+        scheduler.schedule(platforms=["facebook"], media_sources=[files["video"]], publish_at="2099-01-01")
+    assert db.list_posts() == []
+
+
+def test_story_limits_and_codec_fix(files, accounts, monkeypatch):
+    _stub(monkeypatch, _video(duration=75, vcodec="prores", fps=120))
+    r = scheduler.check(platforms=["instagram"], media_sources=[files["video"]], instagram_format="story")
+    problems = " ".join(i["problem"] for i in r["issues"])
+    assert "60 s" in problems and "prores" in problems and "120 fps" in problems
+    assert any("ffmpeg -i" in i["fix"] for i in r["issues"])
+
+
+def test_landscape_reel_warns_and_wide_video_errors(files, accounts, monkeypatch):
+    _stub(monkeypatch, _video(width=3840, height=2160))
+    r = scheduler.check(platforms=["instagram", "facebook"], media_sources=[files["video"]])
+    ig = [i for i in r["issues"] if i["platform"] == "instagram"]
+    assert any(i["level"] == "error" and "1920 px" in i["problem"] for i in ig)
+    assert any(i["level"] == "warning" and "9:16" in i["problem"] for i in ig)
+    assert not any(i["platform"] == "facebook" and i["level"] == "error" for i in r["issues"])
+
+
+def test_instagram_image_ratio_and_caption_limits(files, accounts, monkeypatch):
+    _stub(monkeypatch, {"kind": "image", "size": 1000, "width": 1080, "height": 1920})
+    cap = " ".join(f"#t{i}" for i in range(31))
+    r = scheduler.check(platforms=["instagram"], media_sources=[files["image"]], caption=cap)
+    problems = " ".join(i["problem"] for i in r["issues"])
+    assert not r["ok"] and "4:5" in problems and "31 hashtags" in problems
+    with pytest.raises(ValueError, match="2200"):
+        scheduler.schedule(platforms=["instagram"], media_sources=[files["image"]], publish_at="2099-01-01",
+                           caption="x" * 2201, skip_media_checks=False)
+
+
+def test_unreadable_file_and_skip_checks(files, accounts, monkeypatch):
+    def bad(path):
+        raise ValueError("clip.mp4 is not a readable video.")
+    monkeypatch.setattr(media, "probe", bad)
+    with pytest.raises(ValueError, match="not a readable video"):
+        scheduler.schedule(platforms=["instagram"], media_sources=[files["video"]], publish_at="2099-01-01")
+    r = scheduler.schedule(platforms=["instagram"], media_sources=[files["video"]], publish_at="2099-01-01",
+                           skip_media_checks=True)
+    assert len(r["posts"]) == 1 and any("skipped" in n for n in r["notes"])
+
+
+def test_missing_ffprobe_is_a_warning_not_a_block(files, accounts):
+    r = scheduler.check(platforms=["instagram"], media_sources=[files["video"]])
+    assert r["ok"] and any("ffprobe" in i["problem"] for i in r["issues"])
+
+
+def test_wide_image_is_scaled_for_instagram(tmp_path):
+    from PIL import Image
+    big = tmp_path / "wide.png"
+    Image.new("RGB", (3000, 2000), (10, 10, 10)).save(big)
+    out = media.to_jpeg(big)
+    with Image.open(out) as im:
+        assert im.size == (1440, 960)
+
+
+def test_real_probe_with_ffmpeg(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    monkeypatch.delenv("SOCIALAUTO_FFPROBE", raising=False)
+    exe = media.ffprobe_path()
+    ffmpeg = exe and str(media.Path(exe).with_name(media.Path(exe).name.replace("ffprobe", "ffmpeg")))
+    if not exe or not (shutil.which("ffmpeg") or media.Path(ffmpeg).is_file()):
+        pytest.skip("FFmpeg not installed")
+    ffmpeg = ffmpeg if media.Path(ffmpeg).is_file() else shutil.which("ffmpeg")
+    clip = tmp_path / "v.mp4"
+    subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=540x960:r=30:d=4",
+                    "-f", "lavfi", "-i", "sine=d=4", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", str(clip)], check=True, timeout=120)
+    f = media.probe(str(clip))
+    assert (f["width"], f["height"], f["vcodec"], f["acodec"]) == (540, 960, "h264", "aac")
+    assert 3.5 < f["duration"] < 4.5 and f["fps"] == 30

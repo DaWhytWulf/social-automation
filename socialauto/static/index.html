@@ -30,7 +30,6 @@
   .acct:first-of-type { border-top: 0; }
   .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: #fff; }
   .youtube { background: var(--yt); } .facebook { background: var(--fb); } .instagram { background: var(--ig); }
-  .google_drive { background: var(--steel); }
   button, .btn { font: inherit; font-size: 14px; border: 1px solid var(--action); background: var(--action);
                  color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; text-decoration: none;
                  display: inline-block; }
@@ -85,7 +84,7 @@
     </section>
 
     <section class="box">
-      <h2>Google (YouTube and Drive)</h2>
+      <h2>Google (YouTube)</h2>
       <div id="google"></div>
     </section>
 
@@ -126,7 +125,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const STATUS = {queued:"Waiting", processing:"Uploading", scheduled:"Scheduled on platform",
                 published:"Published", failed:"Failed", cancelled:"Cancelled"};
-const PNAME = {youtube:"YouTube", facebook:"Facebook", instagram:"Instagram", google_drive:"Drive"};
+const PNAME = {youtube:"YouTube", facebook:"Facebook", instagram:"Instagram"};
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -147,7 +146,7 @@ function renderAccounts() {
 }
 
 function renderGoogle() {
-  const connected = S.accounts.some(x => x.platform === "youtube" || x.platform === "google_drive");
+  const connected = S.accounts.some(x => x.platform === "youtube");
   $("google").innerHTML = !S.google_client ? `
       <p>Paste the OAuth client JSON from Google Cloud (Web application type). Add this redirect URI to that client:</p>
       <code class="copy">${esc(S.redirects.google)}</code>
@@ -197,7 +196,7 @@ function renderQueue() {
   for (const p of posts) { const d = new Date(p.publish_at); (days[d.toDateString()] ||= {d, items: []}).items.push(p); }
   $("queue").innerHTML = Object.values(days).map(({d, items}) => `
     <section class="day"><h3>${fmtDay(d)}</h3>${items.map(p => {
-      const file = (p.media[0] || "").split(/[\\/]/).pop().replace(/^drive:/, "Drive file ");
+      const file = (p.media[0] || "").split(/[\\/]/).pop();
       const actions = ["queued","failed"].includes(p.status) || (p.status === "scheduled" && p.platform === "facebook")
         ? `<button class="danger" onclick="act('${p.id}','cancel')">Cancel</button>` : "";
       const retry = p.status === "failed" ? `<button class="quiet" onclick="act('${p.id}','retry')">Retry</button>` : "";

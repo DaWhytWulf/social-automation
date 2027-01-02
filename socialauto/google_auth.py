@@ -1,4 +1,4 @@
-"""Google OAuth (YouTube + Drive) with a loopback redirect to the local dashboard."""
+"""Google OAuth (YouTube) with a loopback redirect to the local dashboard."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,6 @@ from . import db, vault
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
-    "https://www.googleapis.com/auth/drive.readonly",
 ]
 
 _pending: dict[str, Flow] = {}
@@ -72,10 +71,6 @@ def youtube():
     return build("youtube", "v3", credentials=credentials(), cache_discovery=False)
 
 
-def drive():
-    return build("drive", "v3", credentials=credentials(), cache_discovery=False)
-
-
 def refresh_accounts() -> list[str]:
     resp = youtube().channels().list(part="snippet", mine=True).execute()
     db.remove_accounts("youtube")
@@ -83,10 +78,7 @@ def refresh_accounts() -> list[str]:
     for ch in resp.get("items", []):
         db.upsert_account("youtube", ch["id"], ch["snippet"]["title"])
         names.append(f"YouTube: {ch['snippet']['title']}")
-    about = drive().about().get(fields="user(displayName)").execute()
-    db.remove_accounts("google_drive")
-    db.upsert_account("google_drive", "me", about["user"]["displayName"])
-    names.append(f"Google Drive: {about['user']['displayName']}")
+    db.remove_accounts("google_drive")  # left over from versions that read Drive
     return names
 
 

@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import config, db, media
+from . import config, db, media, preflight
 from .meta import redact
 from .platforms import PUBLISHERS
 
@@ -74,13 +74,35 @@ def _kind_for(platform: str, kinds: list[str], fmt: str) -> str:
     raise ValueError(f"Unknown platform '{platform}'. Use youtube, facebook or instagram.")
 
 
+def _kinds_for(platforms: list[str], kinds: list[str], facebook_format: str,
+               instagram_format: str) -> list[tuple[str, str]]:
+    out = []
+    for platform in [p.lower().strip() for p in platforms]:
+        fmt = {"facebook": facebook_format, "instagram": instagram_format}.get(platform, "auto")
+        out.append((platform, _kind_for(platform, kinds, fmt)))
+    return out
+
+
+def check(*, platforms: list[str], media_sources: list[str], caption: str = "",
+          captions: dict | None = None, facebook_format: str = "auto",
+          instagram_format: str = "auto") -> dict:
+    """Runs the file and caption checks without queuing anything."""
+    sources = [media.normalize_source(s) for s in media_sources]
+    kinds = [media.kind_of(s) for s in sources]
+    captions = {k.lower(): v for k, v in (captions or {}).items()}
+    items = [(pl, kind, captions.get(pl, caption))
+             for pl, kind in _kinds_for(platforms, kinds, facebook_format, instagram_format)]
+    issues, facts = preflight.check(items, sources)
+    return {"ok": not any(i["level"] == "error" for i in issues), "issues": issues, "files": facts}
+
+
 def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str = "now",
              caption: str = "", title: str = "", captions: dict | None = None,
              tags: list[str] | None = None, accounts: dict | None = None,
              facebook_format: str = "auto", instagram_format: str = "auto",
              youtube_privacy: str = "public", made_for_kids: bool = False,
              contains_synthetic_media: bool | None = None, thumbnail: str = "",
-             link: str = "", share_to_feed: bool = True) -> dict:
+             link: str = "", share_to_feed: bool = True, skip_media_checks: bool = False) -> dict:
     when = parse_time(publish_at)
     if when < db.now_utc() - timedelta(minutes=5):
         raise ValueError(f"The publish time {when.isoformat()} is in the past.")
@@ -92,16 +114,12 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
     accounts = {k.lower(): v for k, v in (accounts or {}).items()}
 
     plan = []
-    for platform in [p.lower().strip() for p in platforms]:
-        fmt = {"facebook": facebook_format, "instagram": instagram_format}.get(platform, "auto")
-        kind = _kind_for(platform, kinds, fmt)
+    for platform, kind in _kinds_for(platforms, kinds, facebook_format, instagram_format):
         wanted = accounts.get(platform)
         if isinstance(wanted, str):
             wanted = [wanted]
         for acc in _pick_accounts(platform, wanted):
             text = captions.get(platform, caption)
-            if platform == "instagram" and len(text) > 2200:
-                raise ValueError("Instagram captions are limited to 2200 characters.")
             if platform == "youtube" and not (title or "").strip():
                 raise ValueError("YouTube needs a title.")
             opts = {"tags": tags or []}
@@ -119,6 +137,13 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
             plan.append(dict(platform=platform, account_id=acc["account_id"], account=acc["name"],
                              kind=kind, text=text, opts=opts))
 
+    warnings: list[dict] = []
+    if not skip_media_checks:
+        issues, _ = preflight.check([(p["platform"], p["kind"], p["text"]) for p in plan], sources)
+        if any(i["level"] == "error" for i in issues):
+            raise ValueError(preflight.summary(issues))
+        warnings = [i for i in issues if i["level"] == "warning"]
+
     group = uuid.uuid4().hex[:10]
     created = []
     for p in plan:
@@ -126,7 +151,10 @@ def schedule(*, platforms: list[str], media_sources: list[str], publish_at: str 
                           media=sources, title=title, caption=p["text"], options=p["opts"], publish_at=when)
         created.append({"id": row["id"], "platform": p["platform"], "account": p["account"], "kind": p["kind"]})
 
-    notes = []
+    notes = [f"{w['platform'].capitalize()}{' (' + w['file'] + ')' if w['file'] else ''}: "
+             f"{w['problem']} {w['fix']}" for w in warnings]
+    if skip_media_checks:
+        notes.append("File checks were skipped; the platform may reject this post.")
     if any(p["platform"] == "instagram" for p in plan):
         notes.append("Instagram posts go out from this PC at the set time, so the PC and the worker must be on then.")
     if any(p["platform"] == "instagram" and p["kind"] in ("image", "carousel", "story") and "image" in kinds

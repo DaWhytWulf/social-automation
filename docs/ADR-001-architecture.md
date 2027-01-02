@@ -1,6 +1,6 @@
 # ADR-001: Local social media scheduler with a Claude MCP link
 
-**Status:** Accepted
+**Status:** Accepted (Google Drive support removed 2027-01-02: local files only, see postzen-analysis.md)
 **Date:** 2027-01-01
 **Deciders:** Karan
 

@@ -10,6 +10,8 @@ from keyring.backend import KeyringBackend
 ROOT = Path(__file__).resolve().parent.parent
 TEST_DATA = ROOT / ".pytest_data"
 os.environ["SOCIALAUTO_DATA"] = str(TEST_DATA)
+# The sample files are fake; tests that need real file facts stub media.probe or enable ffprobe.
+os.environ["SOCIALAUTO_FFPROBE"] = "off"
 sys.path.insert(0, str(ROOT))
 
 
@@ -49,7 +51,7 @@ def files():
     video.write_bytes(b"\x00" * 1000)
     image = d / "pic.png"
     from PIL import Image
-    Image.new("RGB", (20, 20), (200, 10, 10)).save(image)
+    Image.new("RGB", (1080, 1080), (200, 10, 10)).save(image)
     return {"video": str(video), "image": str(image)}
 
 

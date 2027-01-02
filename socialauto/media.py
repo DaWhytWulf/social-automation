@@ -1,10 +1,16 @@
-"""Media sources (local files, Google Drive), type detection, and one-time public links."""
+"""Media files on this PC: type detection, video/image inspection, and one-time public links.
+
+Only local files are accepted. Links (Google Drive or any URL) are refused on purpose: users point Claude
+Code at a file on their PC and the app sends it straight to the network.
+"""
 from __future__ import annotations
 
-import io
+import json
 import mimetypes
+import os
 import re
 import secrets as pysecrets
+import shutil
 import subprocess
 import threading
 import time
@@ -15,48 +21,25 @@ from . import config
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+IMAGE_FORMATS = ["JPEG", "PNG", "WEBP", "BMP", "GIF"]   # never TIFF and other rarely used decoders
 
-_DRIVE_PATTERNS = [
-    re.compile(r"drive\.google\.com/file/d/([A-Za-z0-9_-]{10,})"),
-    re.compile(r"[?&]id=([A-Za-z0-9_-]{10,})"),
-    re.compile(r"^drive:([A-Za-z0-9_-]{10,})$"),
-]
-
-
-def drive_id(source: str) -> str | None:
-    for pat in _DRIVE_PATTERNS:
-        m = pat.search(source.strip())
-        if m:
-            return m.group(1)
-    return None
+_LINK = re.compile(r"^(?:[a-z][a-z0-9+.-]*://|drive:|www\.)", re.IGNORECASE)
 
 
 def normalize_source(source: str) -> str:
-    """Returns 'drive:<id>' for Drive links, or an absolute local path. Raises if a local file is missing."""
-    did = drive_id(source)
-    if did:
-        return f"drive:{did}"
-    p = Path(source.strip().strip('"')).expanduser()
+    """Absolute path of a local file. Refuses links; raises if the file is missing."""
+    raw = source.strip().strip('"')
+    if _LINK.match(raw):
+        raise ValueError(f"Links are not supported ({raw[:60]}). Use the path of a file on this PC, "
+                         "for example E:\\Videos\\clip.mp4.")
+    p = Path(raw).expanduser()
     if not p.is_file():
         raise FileNotFoundError(f"File not found: {p}")
     return str(p.resolve())
 
 
-def drive_info(file_id: str) -> dict:
-    from . import google_auth
-    return google_auth.drive().files().get(
-        fileId=file_id, fields="id,name,mimeType,size", supportsAllDrives=True).execute()
-
-
 def kind_of(source: str) -> str:
-    """'video' or 'image' from the file name (Drive: from its MIME type)."""
-    if source.startswith("drive:"):
-        mime = drive_info(source[6:]).get("mimeType", "")
-        if mime.startswith("video/"):
-            return "video"
-        if mime.startswith("image/"):
-            return "image"
-        raise ValueError(f"Drive file {source[6:]} is {mime}, not a video or image.")
+    """'video' or 'image' from the file extension."""
     ext = Path(source).suffix.lower()
     if ext in VIDEO_EXT:
         return "video"
@@ -66,49 +49,117 @@ def kind_of(source: str) -> str:
 
 
 def fetch(source: str) -> Path:
-    """Local path for a source. Drive files are downloaded once into the cache folder."""
-    if not source.startswith("drive:"):
-        return Path(source)
-    from googleapiclient.http import MediaIoBaseDownload
-    from . import google_auth
-    fid = source[6:]
-    info = drive_info(fid)
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", info["name"])
-    config.ensure_dirs()
-    dest = config.CACHE_DIR / f"{fid}_{safe}"
-    if dest.exists() and info.get("size") and dest.stat().st_size == int(info["size"]):
-        return dest
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    req = google_auth.drive().files().get_media(fileId=fid, supportsAllDrives=True)
-    with io.FileIO(tmp, "wb") as fh:
-        dl = MediaIoBaseDownload(fh, req, chunksize=16 * 1024 * 1024)
-        done = False
-        while not done:
-            _, done = dl.next_chunk()
-    tmp.replace(dest)
-    return dest
+    """The local file to send. Fails clearly if it was moved or deleted after scheduling."""
+    p = Path(source)
+    if not p.is_file():
+        raise FileNotFoundError(f"The file was moved or deleted after it was scheduled: {p}")
+    return p
 
 
 def cleanup_cache(sources: list[str]) -> None:
-    for s in sources:
-        if s.startswith("drive:"):
-            for f in config.CACHE_DIR.glob(f"{s[6:]}_*"):
-                f.unlink(missing_ok=True)
+    """Remove converted Instagram JPEGs older than an hour. The user's own files are never touched."""
+    config.ensure_dirs()
     for f in config.CACHE_DIR.glob("ig_*.jpg"):
         if time.time() - f.stat().st_mtime > 3600:
             f.unlink(missing_ok=True)
 
 
+# ---------- inspecting files (for the checks before scheduling) ----------
+
+def ffprobe_path() -> str | None:
+    """ffprobe from SOCIALAUTO_FFPROBE ('off' disables), PATH, or the FFmpeg folder under the tools dir."""
+    env = os.environ.get("SOCIALAUTO_FFPROBE", "").strip()
+    if env.lower() == "off":
+        return None
+    candidates = [env] if env else []
+    found = shutil.which("ffprobe")
+    if found:
+        candidates.append(found)
+    candidates += [str(p) for p in sorted((config.TOOLS_DIR / "FFmpeg").glob("*/bin/ffprobe.exe"))]
+    for c in candidates:
+        if c and Path(c).name.lower() in ("ffprobe", "ffprobe.exe") and Path(c).is_file():
+            return c
+    return None
+
+
+def _ratio(value: str) -> float:
+    try:
+        num, den = value.split("/")
+        return float(num) / float(den) if float(den) else 0.0
+    except (ValueError, AttributeError):
+        return 0.0
+
+
+def probe(path: str) -> dict | None:
+    """Facts about one file, or None if it cannot be inspected (no ffprobe).
+
+    Video: {"kind", "size", "duration", "width", "height", "fps", "vcodec", "acodec", "container"}.
+    Width and height are as displayed (phone rotation applied). Image: {"kind", "size", "width", "height"}.
+    Raises ValueError if the file is not a readable video or image.
+    """
+    p = Path(path)
+    size = p.stat().st_size
+    if kind_of(path) == "image":
+        from PIL import Image, UnidentifiedImageError
+        try:
+            with Image.open(p, formats=IMAGE_FORMATS) as im:
+                w, h = im.size
+        except (UnidentifiedImageError, OSError) as exc:
+            raise ValueError(f"{p.name} is not a readable image.") from exc
+        return {"kind": "image", "size": size, "width": w, "height": h}
+
+    exe = ffprobe_path()
+    if not exe:
+        return None
+    try:
+        out = subprocess.run(
+            [exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(p)],
+            capture_output=True, text=True, timeout=120,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{p.name} could not be read in time.") from exc
+    try:
+        info = json.loads(out.stdout or "{}")
+    except json.JSONDecodeError:
+        info = {}
+    streams = info.get("streams") or []
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if out.returncode != 0 or not video:
+        raise ValueError(f"{p.name} is not a readable video.")
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    w, h = int(video.get("width") or 0), int(video.get("height") or 0)
+    rotation = 0
+    for sd in video.get("side_data_list") or []:
+        if "rotation" in sd:
+            rotation = int(float(sd["rotation"]))
+    if not rotation and (video.get("tags") or {}).get("rotate"):
+        rotation = int(float(video["tags"]["rotate"]))
+    if abs(rotation) % 180 == 90:
+        w, h = h, w
+    fmt = info.get("format") or {}
+    duration = float(fmt.get("duration") or video.get("duration") or 0)
+    return {
+        "kind": "video", "size": size, "duration": round(duration, 2), "width": w, "height": h,
+        "fps": round(_ratio(video.get("avg_frame_rate") or video.get("r_frame_rate") or ""), 2),
+        "vcodec": video.get("codec_name", ""), "acodec": (audio or {}).get("codec_name", ""),
+        "container": fmt.get("format_name", ""),
+    }
+
+
 def to_jpeg(path: Path) -> Path:
-    """Instagram accepts only JPEG images, max 8 MB."""
+    """Instagram accepts only JPEG images, max 8 MB and at most 1440 px wide."""
     from PIL import Image
-    if path.suffix.lower() in {".jpg", ".jpeg"} and path.stat().st_size <= 8 * 1024 * 1024:
+    with Image.open(path, formats=IMAGE_FORMATS) as im:
+        width = im.size[0]
+    if (path.suffix.lower() in {".jpg", ".jpeg"} and path.stat().st_size <= 8 * 1024 * 1024
+            and width <= 1440):
         return path
     config.ensure_dirs()
     out = config.CACHE_DIR / f"ig_{pysecrets.token_hex(6)}.jpg"
-    # Only common photo formats: keeps rarely used decoders (TIFF etc.) out of reach.
-    with Image.open(path, formats=["JPEG", "PNG", "WEBP", "BMP", "GIF"]) as im:
+    with Image.open(path, formats=IMAGE_FORMATS) as im:
         im = im.convert("RGB")
+        if im.size[0] > 1440:
+            im = im.resize((1440, round(im.size[1] * 1440 / im.size[0])), Image.LANCZOS)
         quality = 92
         while True:
             im.save(out, "JPEG", quality=quality)
