@@ -15,7 +15,7 @@ _lock = threading.Lock()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
-    platform   TEXT NOT NULL,          -- youtube | facebook | instagram | google_drive
+    platform   TEXT NOT NULL,          -- youtube | facebook | instagram
     account_id TEXT NOT NULL,
     name       TEXT NOT NULL,
     meta       TEXT NOT NULL DEFAULT '{}',
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS posts (
     platform    TEXT NOT NULL,
     account_id  TEXT NOT NULL,
     kind        TEXT NOT NULL,          -- text | image | video | reel | story | carousel
-    media       TEXT NOT NULL DEFAULT '[]',   -- JSON list of sources (local path or drive:<id>)
+    media       TEXT NOT NULL DEFAULT '[]',   -- JSON list of local file paths
     title       TEXT NOT NULL DEFAULT '',
     caption     TEXT NOT NULL DEFAULT '',
     options     TEXT NOT NULL DEFAULT '{}',
